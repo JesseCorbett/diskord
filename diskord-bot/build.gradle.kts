@@ -73,7 +73,7 @@ kotlin {
 
         commonMain {
             dependencies {
-                api(project(":diskord-core"))
+                api(project(":diskord-util"))
 
                 api(libs.logging.kotlinLogging)
             }
@@ -81,7 +81,7 @@ kotlin {
 
         val jvmMain by getting {
             jvmToolchain {
-                languageVersion.set(JavaLanguageVersion.of(8))
+                languageVersion.set(JavaLanguageVersion.of(21))
             }
             dependencies {
                 implementation(libs.logging.slf4j.api)
@@ -95,7 +95,7 @@ publishing {
     publications.withType<MavenPublication> {
         pom {
             name.set("diskord-bot")
-            description.set("A set of utilities for building bots using the diskord-core library")
+            description.set("A bot framework and DSL for the Diskord Discord API wrapper")
             url.set("https://github.com/JesseCorbett/diskord")
 
             licenses {

@@ -1,7 +1,8 @@
 rootProject.name = "diskord"
 
-include(":diskord-core")
+include(":diskord-models")
+include(":diskord-rest")
+include(":diskord-gateway")
+include(":diskord-util")
 include(":diskord-bot")
-include("diskord-testbot-js")
-include("diskord-testbot-jvm")
-include("diskord-testbot-mac")
+include(":diskord-integration-tests")

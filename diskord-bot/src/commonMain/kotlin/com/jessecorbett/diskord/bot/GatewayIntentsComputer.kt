@@ -143,7 +143,7 @@ internal class GatewayIntentsComputer : EventDispatcher {
         intents += GatewayIntent.DIRECT_MESSAGES
     }
 
-    override fun onMessageUpdate(handler: suspend (Message) -> Unit) {
+    override fun onMessageUpdate(handler: suspend (com.jessecorbett.diskord.api.gateway.events.MessageUpdate) -> Unit) {
         intents += GatewayIntent.GUILD_MESSAGES
         intents += GatewayIntent.DIRECT_MESSAGES
     }
@@ -203,7 +203,7 @@ internal class GatewayIntentsComputer : EventDispatcher {
 
     override fun onThreadMembersUpdatePrivileged(handler: suspend (ThreadMembersUpdate) -> Unit) {
         intents += GatewayIntent.GUILDS
-        intents += GatewayIntent.GUILD_MESSAGES
+        intents += GatewayIntent.GUILD_MEMBERS
     }
 
     override fun onPresenceUpdate(handler: suspend (PresenceUpdate) -> Unit) {

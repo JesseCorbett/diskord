@@ -11,6 +11,8 @@ import com.jessecorbett.diskord.api.interaction.CommandClient
 import com.jessecorbett.diskord.api.interaction.Interaction
 import com.jessecorbett.diskord.api.interaction.InteractionClient
 import com.jessecorbett.diskord.api.invite.InviteClient
+import com.jessecorbett.diskord.api.stage.StageInstanceClient
+import com.jessecorbett.diskord.api.monetization.EntitlementClient
 import com.jessecorbett.diskord.api.webhook.WebhookClient
 import com.jessecorbett.diskord.internal.client.RestClient
 import com.jessecorbett.diskord.util.sendMessage
@@ -62,6 +64,16 @@ public interface BotContext {
      * Create an instance of a webhook client
      */
     public fun webhook(webhookId: String): WebhookClient = WebhookClient(webhookId, client)
+
+    /**
+     * Create an instance of a stage instance client
+     */
+    public fun stageInstance(): StageInstanceClient = StageInstanceClient(client)
+
+    /**
+     * Create an instance of an entitlement client
+     */
+    public fun entitlement(applicationId: String): EntitlementClient = EntitlementClient(applicationId, client)
 
     // Message receivers
 
