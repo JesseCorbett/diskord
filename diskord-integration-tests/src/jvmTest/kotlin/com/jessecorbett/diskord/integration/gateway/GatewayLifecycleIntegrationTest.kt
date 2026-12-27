@@ -1,13 +1,14 @@
 package com.jessecorbett.diskord.integration.gateway
 
 import com.jessecorbett.diskord.api.common.UserStatus
-import com.jessecorbett.diskord.api.gateway.EventDispatcher
 import com.jessecorbett.diskord.api.gateway.GatewaySession
+import com.jessecorbett.diskord.api.gateway.events.DiscordEvent
 import com.jessecorbett.diskord.api.gateway.events.Ready
 import com.jessecorbett.diskord.api.gateway.model.ActivityType
 import com.jessecorbett.diskord.api.gateway.model.GatewayIntents
 import com.jessecorbett.diskord.api.gateway.model.UserStatusActivity
 import com.jessecorbett.diskord.integration.IntegrationTestConfig
+import com.jessecorbett.diskord.util.defaultJson
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -15,6 +16,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.decodeFromJsonElement
 import org.junit.jupiter.api.BeforeEach
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -35,19 +37,22 @@ class GatewayLifecycleIntegrationTest {
         val botUser = IntegrationTestConfig.userClient.getCurrentUser()
 
         val gatewayScope = CoroutineScope(Dispatchers.Default)
-        val dispatcher = EventDispatcher.build(gatewayScope)
 
         val readyDeferred = CompletableDeferred<Ready>()
-        dispatcher.onReady { ready ->
-            readyDeferred.complete(ready)
-        }
 
         val session = GatewaySession(
             token = IntegrationTestConfig.token!!,
             gatewayBotUrl = botGateway,
-            intents = GatewayIntents.ALL,
-            eventDispatcher = dispatcher
+            intents = GatewayIntents.ALL
         )
+
+        gatewayScope.launch {
+            session.events.collect { dispatch ->
+                if (dispatch.event == DiscordEvent.READY) {
+                    readyDeferred.complete(defaultJson.decodeFromJsonElement(dispatch.payload))
+                }
+            }
+        }
 
         val sessionJob = gatewayScope.launch {
             session.startSession()

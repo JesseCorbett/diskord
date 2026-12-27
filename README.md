@@ -37,13 +37,13 @@ configurations {
 }
 ```
 
-The library is packaged into two artifacts.
+The library is split into modular multiplatform artifacts:
 
-`diskord-core` is the low level implementation of the Discord API.
-[Read more](https://gitlab.com/diskord/diskord/-/blob/master/diskord-core/README.md)
-
-`diskord-bot` provides an easier to use API for common bot functions.
-[Read more](https://gitlab.com/diskord/diskord/-/blob/master/diskord-bot/README.md)
+- `diskord-models` — Data models, serialization, enums, and gateway/interaction payloads.
+- `diskord-rest` — Typed Ktor REST clients for the Discord HTTP API.
+- `diskord-gateway` — WebSocket gateway client emitting a single root `SharedFlow<GatewayDispatchEvent>`.
+- `diskord-util` — `AutoGateway`, `InteractionRegistrar`, and model/permission/CDN utilities.
+- `diskord-bot` — High-level `SharedFlow` event streams, typed interaction/autocomplete/component/modal DSL, and bot lifecycle. [Read more](https://gitlab.com/diskord/diskord/-/blob/master/diskord-bot/README.md)
 
 ## How do I use this?
 
@@ -56,63 +56,69 @@ There are also a collection of examples in the [diskord-examples repo.](https://
 ### Simple Example
 
 ```kotlin
-import com.jessecorbett.diskord.bot.*
-import com.jessecorbett.diskord.util.*
+import com.jessecorbett.diskord.api.common.ButtonStyle
+import com.jessecorbett.diskord.api.gateway.model.GatewayIntent
+import com.jessecorbett.diskord.bot.bot
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
 
-suspend fun main() {
-    bot(TOKEN) {
-        // Generic hook set for all events
-        events {
-            onGuildMemberAdd {
-                channel(WELCOME_CHANNEL_ID).sendMessage("Welcome to the server, ${it.user?.username}!")
+suspend fun main() = bot(TOKEN) {
+    +GatewayIntent.MESSAGE_CONTENT
+
+    // Lazy, typed SharedFlow event streams (intents are auto-inferred from accessed flows)
+    events {
+        on(ready) {
+            println("Logged in as ${it.user.username}")
+        }
+
+        // Or collect any event stream directly with standard Kotlin Flow operators
+        messageCreate
+            .filter { it.content == "!ping" }
+            .onEach { println("Ping from ${it.author.username} in ${it.channelId}") }
+            .launchIn(botScope)
+    }
+
+    // Typed interactions DSL (auto-synced via InteractionRegistrar)
+    interactions {
+        slashCommand("echo", "Makes the bot say something") {
+            val message by optionalString("message", "The message") {
+                autocomplete {
+                    listOf("hello", "world", "diskord").filter { it.startsWith(focusedValue, ignoreCase = true) }
+                }
+            }
+            handle {
+                respond {
+                    content = message() ?: "The message was null, because it is optional"
+                    actionRow {
+                        button(customId = "ack:echo", label = "Got it", style = ButtonStyle.Secondary)
+                    }
+                }
             }
         }
-      
-        // Modern interactions API for slash commands, user commands, etc
-        interactions {
-            slashCommand("echo", "Makes the bot say something") {
-                val message by stringParameter("message", "The message", optional = true)
-                callback {
+
+        commandGroup("emoji", "Send an emoji to the server") {
+            subgroup("smile", "Smile emoji") {
+                subcommand("slight", "A slight smile emoji") {
+                    handle {
+                        respond("🙂")
+                    }
+                }
+            }
+
+            subcommand("shh", "The shh emoji") {
+                val secret by boolean("secret", "Send the emoji secretly")
+                handle {
                     respond {
-                        content = if (message != null) {
-                            message
-                        } else {
-                            "The message was null, because it is optional"
-                        }
-                    }
-                }
-            }
-
-            commandGroup("emoji", "Send an emoji to the server", guildId = "424046347428167688") {
-                subgroup("smile", "Smile emoji") {
-                    slashCommand("slight", "A slight smile emoji") {
-                        callback {
-                            respond {
-                                content = "🙂"
-                            }
-                        }
-                    }
-                }
-
-                slashCommand("shh", "The shh emoji") {
-                    val secret by stringParameter("secret", "Send the emoji secretly")
-                    callback {
-                        respond {
-                            content = "🤫"
-                            if (secret) {
-                                ephemeral
-                            }
-                        }
+                        content = "🤫"
+                        if (secret()) ephemeral()
                     }
                 }
             }
         }
-      
-        // The old-fashioned way, it uses messages, such as .ping, for commands
-        classicCommands("!") {
-            command("ping") {
-                it.respond("pong")
-            }
+
+        button("ack:echo") {
+            updateMessage("Acknowledged!")
         }
     }
 }

@@ -1,7 +1,7 @@
 package com.jessecorbett.diskord
 
 import com.jessecorbett.diskord.api.common.UserStatus
-import com.jessecorbett.diskord.api.gateway.EventDispatcher
+import com.jessecorbett.diskord.api.gateway.GatewayDispatchEvent
 import com.jessecorbett.diskord.api.gateway.GatewaySession
 import com.jessecorbett.diskord.api.gateway.model.GatewayIntents
 import com.jessecorbett.diskord.api.gateway.model.UserStatusActivity
@@ -10,6 +10,9 @@ import com.jessecorbett.diskord.api.global.GlobalClient
 import com.jessecorbett.diskord.internal.client.RestClient
 import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 
 /**
  * A utility class for automatically creating and managing sharded gateway sessions
@@ -18,9 +21,16 @@ public class AutoGateway(
     private val token: String,
     private val intents: GatewayIntents = GatewayIntents.NON_PRIVILEGED,
     restClient: RestClient,
-    private val eventDispatcher: EventDispatcher,
+    private val eventSink: MutableSharedFlow<GatewayDispatchEvent> = MutableSharedFlow(
+        extraBufferCapacity = GatewaySession.DEFAULT_EVENT_BUFFER_CAPACITY
+    ),
     private val sessionDispatcher: CoroutineDispatcher = Dispatchers.Default
 ) {
+
+    /**
+     * Hot stream of raw Discord dispatch events aggregated from all managed shards (no replay).
+     */
+    public val events: SharedFlow<GatewayDispatchEvent> = eventSink.asSharedFlow()
 
     private companion object {
         private const val SHARD_BUCKET_DELAY_MS = 5_000L
@@ -137,7 +147,7 @@ public class AutoGateway(
     ): Pair<GatewaySession, Job> {
         logger.debug { "Creating new session ${shard + 1} of $shards" }
 
-        val session = GatewaySession(token, url, intents, shards, shard, eventDispatcher)
+        val session = GatewaySession(token, url, intents, shards, shard, eventSink)
         val job = scope.launch { session.startSession() }
         return session to job
     }

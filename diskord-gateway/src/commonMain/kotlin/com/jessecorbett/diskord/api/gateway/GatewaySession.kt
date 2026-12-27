@@ -15,6 +15,9 @@ import com.jessecorbett.diskord.util.defaultJson
 import com.jessecorbett.diskord.util.omitNullsJson
 import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -30,7 +33,7 @@ public class GatewaySession internal constructor(
     private val intents: GatewayIntents,
     private val shardCount: Int,
     private val shardNumber: Int,
-    private val eventDispatcher: EventDispatcher,
+    private val eventSink: MutableSharedFlow<GatewayDispatchEvent>,
     socketFactory: (
         emitMessage: suspend (GatewayMessage) -> Unit,
         onDisconnect: suspend (WebSocketCloseCode?, Short?, Throwable?) -> Unit
@@ -45,17 +48,26 @@ public class GatewaySession internal constructor(
         intents: GatewayIntents,
         shardCount: Int = gatewayBotUrl.shards,
         shardNumber: Int = 0,
-        eventDispatcher: EventDispatcher
+        eventSink: MutableSharedFlow<GatewayDispatchEvent> = MutableSharedFlow(extraBufferCapacity = DEFAULT_EVENT_BUFFER_CAPACITY)
     ) : this(
         token = token,
         intents = intents,
         shardCount = shardCount,
         shardNumber = shardNumber,
-        eventDispatcher = eventDispatcher,
+        eventSink = eventSink,
         socketFactory = { emitMessage, onDisconnect ->
             SocketManager(gatewayBotUrl.url, emitMessage, onDisconnect)
         }
     )
+
+    public companion object {
+        public const val DEFAULT_EVENT_BUFFER_CAPACITY: Int = 256
+    }
+
+    /**
+     * Hot stream of raw Discord dispatch events emitted by this session (no replay).
+     */
+    public val events: SharedFlow<GatewayDispatchEvent> = eventSink.asSharedFlow()
 
     private val logger = KotlinLogging.logger {}
 
@@ -271,7 +283,7 @@ public class GatewaySession internal constructor(
         if (discordEvent == DiscordEvent.RESUMED) {
             val payload = gatewayMessage.dataPayload ?: JsonObject(emptyMap())
             dispatchScope.launch {
-                eventDispatcher.handleEvent(discordEvent, payload)
+                eventSink.emit(GatewayDispatchEvent(discordEvent, payload, shardNumber))
             }
             return
         }
@@ -289,9 +301,9 @@ public class GatewaySession internal constructor(
             }
         }
 
-        // Dispatch asynchronously so slow user handlers never starve incoming frames / HEARTBEAT_ACK
+        // Dispatch asynchronously so slow subscribers never starve incoming frames / HEARTBEAT_ACK
         dispatchScope.launch {
-            eventDispatcher.handleEvent(discordEvent, dataPayload)
+            eventSink.emit(GatewayDispatchEvent(discordEvent, dataPayload, shardNumber))
         }
     }
 }

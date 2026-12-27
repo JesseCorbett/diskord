@@ -4,14 +4,15 @@ import com.jessecorbett.diskord.api.channel.CreateMessage
 import com.jessecorbett.diskord.api.channel.MessageEdit
 import com.jessecorbett.diskord.api.common.Message
 import com.jessecorbett.diskord.api.common.MessageDelete
-import com.jessecorbett.diskord.api.gateway.EventDispatcher
 import com.jessecorbett.diskord.api.gateway.GatewaySession
+import com.jessecorbett.diskord.api.gateway.events.DiscordEvent
 import com.jessecorbett.diskord.api.gateway.events.MessageReactionAdd
 import com.jessecorbett.diskord.api.gateway.events.MessageUpdate
 import com.jessecorbett.diskord.api.gateway.events.Ready
 import com.jessecorbett.diskord.api.gateway.events.TypingStart
 import com.jessecorbett.diskord.api.gateway.model.GatewayIntents
 import com.jessecorbett.diskord.integration.IntegrationTestConfig
+import com.jessecorbett.diskord.util.defaultJson
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -19,6 +20,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.decodeFromJsonElement
 import org.junit.jupiter.api.BeforeEach
 import kotlin.random.Random
 import kotlin.test.Test
@@ -45,7 +47,6 @@ class GatewayEventDispatchIntegrationTest {
         val testEmoji = "👀"
 
         val gatewayScope = CoroutineScope(Dispatchers.Default)
-        val dispatcher = EventDispatcher.build(gatewayScope)
 
         val readyDeferred = CompletableDeferred<Ready>()
         val messageCreatedDeferred = CompletableDeferred<Message>()
@@ -56,46 +57,52 @@ class GatewayEventDispatchIntegrationTest {
 
         var targetMessageId: String? = null
 
-        dispatcher.onReady { ready ->
-            readyDeferred.complete(ready)
-        }
-
-        dispatcher.onMessageCreate { message ->
-            if (message.channelId == IntegrationTestConfig.channelId && message.content == initialContent) {
-                messageCreatedDeferred.complete(message)
-            }
-        }
-
-        dispatcher.onMessageUpdate { update ->
-            if (update.id == targetMessageId) {
-                messageUpdatedDeferred.complete(update)
-            }
-        }
-
-        dispatcher.onMessageReactionAdd { reaction ->
-            if (reaction.messageId == targetMessageId && reaction.emoji.name == testEmoji) {
-                reactionAddedDeferred.complete(reaction)
-            }
-        }
-
-        dispatcher.onTypingStart { typing ->
-            if (typing.channelId == IntegrationTestConfig.channelId && typing.userId == botUser.id) {
-                typingStartedDeferred.complete(typing)
-            }
-        }
-
-        dispatcher.onMessageDelete { delete ->
-            if (delete.id == targetMessageId) {
-                messageDeletedDeferred.complete(delete)
-            }
-        }
-
         val session = GatewaySession(
             token = IntegrationTestConfig.token!!,
             gatewayBotUrl = botGateway,
-            intents = GatewayIntents.ALL,
-            eventDispatcher = dispatcher
+            intents = GatewayIntents.ALL
         )
+
+        gatewayScope.launch {
+            session.events.collect { dispatch ->
+                when (dispatch.event) {
+                    DiscordEvent.READY -> {
+                        readyDeferred.complete(defaultJson.decodeFromJsonElement(dispatch.payload))
+                    }
+                    DiscordEvent.MESSAGE_CREATE -> {
+                        val message: Message = defaultJson.decodeFromJsonElement(dispatch.payload)
+                        if (message.channelId == IntegrationTestConfig.channelId && message.content == initialContent) {
+                            messageCreatedDeferred.complete(message)
+                        }
+                    }
+                    DiscordEvent.MESSAGE_UPDATE -> {
+                        val update: MessageUpdate = defaultJson.decodeFromJsonElement(dispatch.payload)
+                        if (update.id == targetMessageId) {
+                            messageUpdatedDeferred.complete(update)
+                        }
+                    }
+                    DiscordEvent.MESSAGE_REACTION_ADD -> {
+                        val reaction: MessageReactionAdd = defaultJson.decodeFromJsonElement(dispatch.payload)
+                        if (reaction.messageId == targetMessageId && reaction.emoji.name == testEmoji) {
+                            reactionAddedDeferred.complete(reaction)
+                        }
+                    }
+                    DiscordEvent.TYPING_START -> {
+                        val typing: TypingStart = defaultJson.decodeFromJsonElement(dispatch.payload)
+                        if (typing.channelId == IntegrationTestConfig.channelId && typing.userId == botUser.id) {
+                            typingStartedDeferred.complete(typing)
+                        }
+                    }
+                    DiscordEvent.MESSAGE_DELETE -> {
+                        val delete: MessageDelete = defaultJson.decodeFromJsonElement(dispatch.payload)
+                        if (delete.id == targetMessageId) {
+                            messageDeletedDeferred.complete(delete)
+                        }
+                    }
+                    else -> {}
+                }
+            }
+        }
 
         val sessionJob = gatewayScope.launch {
             session.startSession()

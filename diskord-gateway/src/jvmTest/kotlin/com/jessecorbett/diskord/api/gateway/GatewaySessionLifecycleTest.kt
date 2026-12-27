@@ -10,6 +10,8 @@ import com.jessecorbett.diskord.api.gateway.model.OpCode
 import com.jessecorbett.diskord.util.defaultJson
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -118,14 +120,14 @@ class GatewaySessionLifecycleTest {
         val scheduler = testScheduler
         val testDispatcher = StandardTestDispatcher(scheduler)
         lateinit var socket: FakeGatewaySocket
-        val dispatcher = EventDispatcher.build(this)
+        val eventSink = MutableSharedFlow<GatewayDispatchEvent>(extraBufferCapacity = 64)
 
         val session = GatewaySession(
             token = "test-token",
             intents = GatewayIntents.of(GatewayIntent.GUILDS),
             shardCount = 1,
             shardNumber = 0,
-            eventDispatcher = dispatcher,
+            eventSink = eventSink,
             socketFactory = { emit, onDisc ->
                 FakeGatewaySocket("wss://gateway.discord.gg/", emit, onDisc).also { socket = it }
             },
@@ -175,14 +177,14 @@ class GatewaySessionLifecycleTest {
     fun testReconnectAndInvalidSessionResumableVsNonResumable() = runTest {
         val testDispatcher = StandardTestDispatcher(testScheduler)
         lateinit var socket: FakeGatewaySocket
-        val dispatcher = EventDispatcher.build(this)
+        val eventSink = MutableSharedFlow<GatewayDispatchEvent>(extraBufferCapacity = 64)
 
         val session = GatewaySession(
             token = "test-token",
             intents = GatewayIntents.of(GatewayIntent.GUILDS),
             shardCount = 1,
             shardNumber = 0,
-            eventDispatcher = dispatcher,
+            eventSink = eventSink,
             socketFactory = { emit, onDisc ->
                 FakeGatewaySocket("wss://gateway.discord.gg/", emit, onDisc).also { socket = it }
             },
@@ -251,14 +253,14 @@ class GatewaySessionLifecycleTest {
     fun testSessionInvalidatingCloseCodesResetSessionAndUrl() = runTest {
         val testDispatcher = StandardTestDispatcher(testScheduler)
         lateinit var socket: FakeGatewaySocket
-        val dispatcher = EventDispatcher.build(this)
+        val eventSink = MutableSharedFlow<GatewayDispatchEvent>(extraBufferCapacity = 64)
 
         val session = GatewaySession(
             token = "test-token",
             intents = GatewayIntents.of(GatewayIntent.GUILDS),
             shardCount = 1,
             shardNumber = 0,
-            eventDispatcher = dispatcher,
+            eventSink = eventSink,
             socketFactory = { emit, onDisc ->
                 FakeGatewaySocket("wss://gateway.discord.gg/", emit, onDisc).also { socket = it }
             },
@@ -299,21 +301,16 @@ class GatewaySessionLifecycleTest {
     fun testUnknownOpCodeIgnoredAndSlowListenerDoesNotBlockHeartbeatAck() = runTest {
         val testDispatcher = StandardTestDispatcher(testScheduler)
         lateinit var socket: FakeGatewaySocket
-        val dispatcher = EventDispatcher.build(this)
+        val eventSink = MutableSharedFlow<GatewayDispatchEvent>(extraBufferCapacity = 64)
         val blocker = CompletableDeferred<Unit>()
         var handlerCompleted = false
-
-        dispatcher.onReady {
-            blocker.await()
-            handlerCompleted = true
-        }
 
         val session = GatewaySession(
             token = "test-token",
             intents = GatewayIntents.of(GatewayIntent.GUILDS),
             shardCount = 1,
             shardNumber = 0,
-            eventDispatcher = dispatcher,
+            eventSink = eventSink,
             socketFactory = { emit, onDisc ->
                 FakeGatewaySocket("wss://gateway.discord.gg/", emit, onDisc).also { socket = it }
             },
@@ -321,6 +318,16 @@ class GatewaySessionLifecycleTest {
             dispatchDispatcher = testDispatcher,
             jitterProvider = { 0.5 }
         )
+
+        val collectJob = launch(testDispatcher) {
+            session.events.collect { dispatch ->
+                if (dispatch.event == DiscordEvent.READY) {
+                    blocker.await()
+                    handlerCompleted = true
+                }
+            }
+        }
+        runCurrent()
 
         session.startSession()
         socket.emitMessage(helloMessage(10_000L))
@@ -362,6 +369,7 @@ class GatewaySessionLifecycleTest {
         assertEquals(OpCode.REQUEST_GUILD_MEMBERS, reqMsg.opCode)
         assertFalse("query" in reqMsg.dataPayload!!.jsonObject)
 
+        collectJob.cancel()
         session.closeSession()
         assertTrue(socket.closeCalled)
     }
