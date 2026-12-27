@@ -12,6 +12,7 @@ import com.jessecorbett.diskord.api.gateway.model.OpCode
 import com.jessecorbett.diskord.api.gateway.model.UserStatusActivity
 import com.jessecorbett.diskord.api.global.GatewayBotUrl
 import com.jessecorbett.diskord.util.defaultJson
+import com.jessecorbett.diskord.util.omitNullsJson
 import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.JsonNull
@@ -21,22 +22,58 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.jsonPrimitive
+import kotlin.concurrent.Volatile
 import kotlin.random.Random
 
-public class GatewaySession(
+public class GatewaySession internal constructor(
     private val token: String,
-    gatewayBotUrl: GatewayBotUrl,
     private val intents: GatewayIntents,
-    private val shardCount: Int = gatewayBotUrl.shards,
-    private val shardNumber: Int = 0,
-    private val eventDispatcher: EventDispatcher
+    private val shardCount: Int,
+    private val shardNumber: Int,
+    private val eventDispatcher: EventDispatcher,
+    socketFactory: (
+        emitMessage: suspend (GatewayMessage) -> Unit,
+        onDisconnect: suspend (WebSocketCloseCode?, Short?, Throwable?) -> Unit
+    ) -> GatewaySocket,
+    heartbeatDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    dispatchDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    private val jitterProvider: () -> Double = { Random.nextDouble() }
 ) {
+    public constructor(
+        token: String,
+        gatewayBotUrl: GatewayBotUrl,
+        intents: GatewayIntents,
+        shardCount: Int = gatewayBotUrl.shards,
+        shardNumber: Int = 0,
+        eventDispatcher: EventDispatcher
+    ) : this(
+        token = token,
+        intents = intents,
+        shardCount = shardCount,
+        shardNumber = shardNumber,
+        eventDispatcher = eventDispatcher,
+        socketFactory = { emitMessage, onDisconnect ->
+            SocketManager(gatewayBotUrl.url, emitMessage, onDisconnect)
+        }
+    )
+
     private val logger = KotlinLogging.logger {}
 
-    private val heartbeatScope: CoroutineScope = CoroutineScope(Dispatchers.Default)
-    private val socketManager = SocketManager(gatewayBotUrl.url, ::receiveGatewayMessage)
+    private val heartbeatScope: CoroutineScope = CoroutineScope(SupervisorJob() + heartbeatDispatcher)
+    private val dispatchScope: CoroutineScope = CoroutineScope(SupervisorJob() + dispatchDispatcher)
+    private val socketManager: GatewaySocket = socketFactory(::receiveGatewayMessage, ::handleDisconnect)
+
+    @Volatile
     private var sessionId: String? = null
+
+    @Volatile
     private var sequenceNumber: Int? = null
+
+    @Volatile
+    private var heartbeatAcked: Boolean = true
+
+    @Volatile
+    private var heartbeatJob: Job? = null
 
     public val running: Boolean by socketManager::running
     public val alive: Boolean by socketManager::alive
@@ -48,11 +85,17 @@ public class GatewaySession(
     }
 
     public suspend fun closeSession() {
+        heartbeatJob?.cancel()
+        heartbeatJob = null
         socketManager.close()
+        heartbeatScope.cancel()
+        dispatchScope.cancel()
     }
 
     public suspend fun restartConnection() {
-        socketManager.restartConnection()
+        heartbeatJob?.cancel()
+        heartbeatJob = null
+        socketManager.restartConnection(resume = true)
     }
 
     public suspend fun send(gatewayMessage: GatewayMessage) {
@@ -65,27 +108,78 @@ public class GatewaySession(
      *
      * @param status The user status to set to.
      * @param isAfk If the user is AFK.
-     * @param idleTime How long the user has been idle, in milliseconds.
+     * @param idleTime Unix time (in milliseconds) of when the client went idle, or null if not idle.
      * @param activity The activity, if any, that the user is performing.
      */
     public suspend fun setStatus(
         status: UserStatus,
         isAfk: Boolean = false,
-        idleTime: Int? = null,
+        idleTime: Long? = null,
         activity: UserStatusActivity? = null
     ) {
         val json = defaultJson.encodeToJsonElement(UpdateStatus(idleTime, listOfNotNull(activity), status, isAfk))
-        socketManager.send(GatewayMessage(
-            OpCode.STATUS_UPDATE,
-            json
-        ))
+        socketManager.send(
+            GatewayMessage(
+                OpCode.STATUS_UPDATE,
+                json
+            )
+        )
     }
 
-    private suspend fun receiveGatewayMessage(gatewayMessage: GatewayMessage) = coroutineScope {
+    /**
+     * Sets the user status in Discord.
+     */
+    @Deprecated(
+        message = "Use setStatus with Long? idleTime (Unix epoch milliseconds).",
+        replaceWith = ReplaceWith("setStatus(status, isAfk, idleTime?.toLong(), activity)")
+    )
+    public suspend fun setStatus(
+        status: UserStatus,
+        isAfk: Boolean = false,
+        idleTime: Int?,
+        activity: UserStatusActivity? = null
+    ) {
+        setStatus(status, isAfk, idleTime?.toLong(), activity)
+    }
+
+    /**
+     * Sends a Request Guild Members (Opcode 8) command over the gateway.
+     */
+    public suspend fun requestGuildMembers(request: RequestGuildMembers) {
+        send(GatewayMessage(OpCode.REQUEST_GUILD_MEMBERS, omitNullsJson.encodeToJsonElement(request)))
+    }
+
+    /**
+     * Sends a Request Soundboard Sounds (Opcode 31) command over the gateway.
+     */
+    public suspend fun requestSoundboardSounds(request: RequestSoundboardSounds) {
+        send(GatewayMessage(OpCode.REQUEST_SOUNDBOARD_SOUNDS, defaultJson.encodeToJsonElement(request)))
+    }
+
+    /**
+     * Sends a Request Channel Info (Opcode 43) command over the gateway.
+     */
+    public suspend fun requestChannelInfo(request: RequestChannelInfo) {
+        send(GatewayMessage(OpCode.REQUEST_CHANNEL_INFO, defaultJson.encodeToJsonElement(request)))
+    }
+
+    private suspend fun handleDisconnect(closeCode: WebSocketCloseCode?, rawCloseCode: Short?, failure: Throwable?) {
+        heartbeatJob?.cancel()
+        heartbeatJob = null
+
+        if (closeCode?.invalidatesSession == true) {
+            logger.warn { "Close code $closeCode ($rawCloseCode) invalidated session; resetting session state and gateway URL" }
+            sessionId = null
+            sequenceNumber = null
+            socketManager.resetToInitialUrl()
+        }
+    }
+
+    private suspend fun receiveGatewayMessage(gatewayMessage: GatewayMessage) {
         logger.debug { "Received OpCode ${gatewayMessage.opCode}" }
         when (gatewayMessage.opCode) {
             OpCode.DISPATCH -> {
-                sequenceNumber = gatewayMessage.sequenceNumber
+                gatewayMessage.sequenceNumber?.let { sequenceNumber = it }
                 doGatewayEventPipeline(gatewayMessage)
             }
             OpCode.HEARTBEAT -> {
@@ -93,38 +187,64 @@ public class GatewaySession(
             }
             OpCode.RECONNECT -> {
                 logger.info { "Server requested a reconnect" }
-                restartConnection()
+                heartbeatJob?.cancel()
+                heartbeatJob = null
+                socketManager.restartConnection(resume = true)
             }
             OpCode.INVALID_SESSION -> {
                 val canResume = gatewayMessage.dataPayload?.jsonPrimitive?.booleanOrNull ?: false
+                heartbeatJob?.cancel()
+                heartbeatJob = null
                 if (canResume) {
                     logger.info { "Session invalidated but resumable, attempting to resume" }
-                    restartConnection()
+                    socketManager.restartConnection(resume = true)
                 } else {
                     logger.warn { "The session was invalid, falling back to new session behavior" }
                     sessionId = null
                     sequenceNumber = null
-                    restartConnection()
+                    socketManager.resetToInitialUrl()
+                    socketManager.restartConnection(resume = false)
                 }
             }
             OpCode.HELLO -> {
-                initializeSession(defaultJson.decodeFromJsonElement(Hello.serializer(), gatewayMessage.dataPayload!!))
+                val payload = gatewayMessage.dataPayload
+                    ?: throw DiscordCompatibilityException("Received HELLO without event data")
+                initializeSession(defaultJson.decodeFromJsonElement(Hello.serializer(), payload))
             }
             OpCode.HEARTBEAT_ACK -> {
-                // Heartbeat ack received
+                heartbeatAcked = true
+                logger.debug { "Received Heartbeat ACK" }
             }
-            else -> throw DiscordCompatibilityException("Reached unreachable OpCode: ${gatewayMessage.opCode}")
+            else -> {
+                logger.warn { "Ignoring unexpected or unknown OpCode: ${gatewayMessage.opCode}" }
+            }
         }
     }
 
+    private suspend fun initializeSession(hello: Hello) {
+        heartbeatJob?.cancel()
+        heartbeatAcked = true
+        heartbeatJob = heartbeatScope.launch {
+            delay((hello.heartbeatInterval * jitterProvider()).toLong())
+            while (this.isActive) {
+                if (!heartbeatAcked) {
+                    logger.warn { "Heartbeat ACK not received before next heartbeat interval; terminating zombied connection to resume" }
+                    socketManager.restartConnection(resume = true)
+                    break
+                }
+                heartbeatAcked = false
+                send(GatewayMessage(OpCode.HEARTBEAT, sequenceNumber?.let { JsonPrimitive(it) } ?: JsonNull, null, null))
+                delay(hello.heartbeatInterval)
+            }
+        }
 
-    private var heartbeatJob: Job? = null
-    private suspend fun initializeSession(hello: Hello) = coroutineScope {
-        if (sessionId != null && sequenceNumber != null) { // RESUME
+        val currentSessionId = sessionId
+        val currentSequence = sequenceNumber
+        if (currentSessionId != null && currentSequence != null) { // RESUME
             send(
                 GatewayMessage(
                     OpCode.RESUME,
-                    defaultJson.encodeToJsonElement(Resume(token, sessionId!!, sequenceNumber!!)),
+                    defaultJson.encodeToJsonElement(Resume(token, currentSessionId, currentSequence)),
                     null,
                     null
                 )
@@ -132,21 +252,12 @@ public class GatewaySession(
         } else { // IDENTIFY
             val effectiveShardCount = if (shardCount > 0) shardCount else 1
             val identify = IdentifyShard(
-                token,
-                listOf(shardNumber, effectiveShardCount),
+                token = token,
+                shard = listOf(shardNumber, effectiveShardCount),
                 intents = intents,
                 properties = IdentifyProperties.Default
             )
-            send(GatewayMessage(OpCode.IDENTIFY, defaultJson.encodeToJsonElement(identify), null, null))
-        }
-
-        heartbeatJob?.cancel()
-        heartbeatJob = heartbeatScope.launch {
-            delay((hello.heartbeatInterval * Random.nextDouble()).toLong())
-            while (this.isActive) {
-                send(GatewayMessage(OpCode.HEARTBEAT, sequenceNumber?.let { JsonPrimitive(it) } ?: JsonNull, null, null))
-                delay(hello.heartbeatInterval)
-            }
+            send(GatewayMessage(OpCode.IDENTIFY, omitNullsJson.encodeToJsonElement(identify), null, null))
         }
     }
 
@@ -158,7 +269,10 @@ public class GatewaySession(
             ?: return // Ignore unknown events
 
         if (discordEvent == DiscordEvent.RESUMED) {
-            eventDispatcher.handleEvent(discordEvent, gatewayMessage.dataPayload ?: JsonObject(emptyMap()))
+            val payload = gatewayMessage.dataPayload ?: JsonObject(emptyMap())
+            dispatchScope.launch {
+                eventDispatcher.handleEvent(discordEvent, payload)
+            }
             return
         }
 
@@ -175,7 +289,9 @@ public class GatewaySession(
             }
         }
 
-        // Begin userspace event dispatching
-        eventDispatcher.handleEvent(discordEvent, dataPayload)
+        // Dispatch asynchronously so slow user handlers never starve incoming frames / HEARTBEAT_ACK
+        dispatchScope.launch {
+            eventDispatcher.handleEvent(discordEvent, dataPayload)
+        }
     }
 }

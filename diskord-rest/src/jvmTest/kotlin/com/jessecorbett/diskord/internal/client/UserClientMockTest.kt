@@ -164,4 +164,38 @@ class UserClientMockTest {
         assertEquals("/api/v10/users/@me/applications/app_456/role-connection", requestedPath)
         assertEquals(HttpMethod.Put, requestedMethod)
     }
+
+    @Test
+    fun testGetCurrentUserGuildsWithShardAndCountsAndModifyOmitsNulls() = runTest {
+        var requestedPath: String? = null
+        var requestBody: String? = null
+
+        val engine = MockEngine { request ->
+            requestedPath = request.url.fullPath
+            requestBody = request.body.toByteArray().decodeToString()
+            if (request.method == HttpMethod.Get) {
+                respond(
+                    content = """[{"id":"g1","name":"Guild","icon":null,"owner":true,"permissions":"0","approximate_member_count":42,"approximate_presence_count":7}]""",
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json")
+                )
+            } else {
+                respond(
+                    content = sampleUserJson,
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json")
+                )
+            }
+        }
+
+        val restClient = DefaultRestClient(DiscordUserType.BOT, "token", engine = engine)
+        val userClient = UserClient("999", restClient)
+
+        val guilds = userClient.getCurrentUserGuilds(limit = 50, withCounts = true, shard = 2)
+        assertEquals("/api/v10/users/@me/guilds?limit=50&shard=2&with_counts=true", requestedPath)
+        assertEquals(42, guilds.first().approximateMemberCount)
+
+        userClient.modifyCurrentUser(ModifyUser(username = "onlyname"))
+        assertEquals("""{"username":"onlyname"}""", requestBody)
+    }
 }

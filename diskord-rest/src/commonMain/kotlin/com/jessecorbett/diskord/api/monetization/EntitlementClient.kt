@@ -18,6 +18,7 @@ public class EntitlementClient(public val applicationId: String, client: RestCli
      * @param before Retrieve entitlements before this entitlement ID.
      * @param after Retrieve entitlements after this entitlement ID.
      * @param limit Max number of entitlements to return (1-100).
+     * @param excludeDeleted Whether to exclude deleted entitlements (Discord defaults to true).
      *
      * @return List of [Entitlement]s.
      * @throws com.jessecorbett.diskord.api.exceptions.DiscordException
@@ -29,19 +30,31 @@ public class EntitlementClient(public val applicationId: String, client: RestCli
         excludeEnded: Boolean = false,
         before: String? = null,
         after: String? = null,
-        limit: Int? = null
+        limit: Int? = null,
+        excludeDeleted: Boolean? = null
     ): List<Entitlement> {
         val params = mutableListOf<String>()
         if (userId != null) params += "user_id=$userId"
         if (skuIds != null && skuIds.isNotEmpty()) params += "sku_ids=${skuIds.joinToString(",")}"
         if (guildId != null) params += "guild_id=$guildId"
         if (excludeEnded) params += "exclude_ended=true"
+        if (excludeDeleted != null) params += "exclude_deleted=$excludeDeleted"
         if (before != null) params += "before=$before"
         if (after != null) params += "after=$after"
         if (limit != null) params += "limit=$limit"
         val query = if (params.isNotEmpty()) "?" + params.joinToString("&") else ""
         return GET("/applications/$applicationId/entitlements", query).body()
     }
+
+    /**
+     * Get a single entitlement by ID.
+     *
+     * @param entitlementId The ID of the entitlement.
+     * @return The [Entitlement].
+     * @throws com.jessecorbett.diskord.api.exceptions.DiscordException
+     */
+    public suspend fun getEntitlement(entitlementId: String): Entitlement =
+        GET("/applications/$applicationId/entitlements/$entitlementId").body()
 
     /**
      * Marks a given entitlement for the user as consumed.

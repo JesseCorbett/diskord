@@ -127,7 +127,7 @@ public class InteractionRegistrar(public val commandClient: CommandClient) {
                         nsfw = declared.nsfw,
                         integrationTypes = declared.integrationTypes ?: emptySet(),
                         contexts = declared.contexts,
-                        version = 0L
+                        version = "0"
                     )
                 } else {
                     logger.info { "Creating command '${declared.name}' (${declared.type}) in scope $scope" }

@@ -1,23 +1,18 @@
 package com.jessecorbett.diskord.api.common
 
 import com.jessecorbett.diskord.api.channel.Embed
+import com.jessecorbett.diskord.api.interaction.CommandInteractionDataResolved
 import com.jessecorbett.diskord.api.interaction.InteractionType
 import com.jessecorbett.diskord.internal.CodeEnum
 import com.jessecorbett.diskord.internal.CodeEnumSerializer
-import com.jessecorbett.diskord.internal.MessageComponentSerializer
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.KSerializer
+import kotlinx.serialization.descriptors.PrimitiveKind
+import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
 import kotlinx.serialization.descriptors.SerialDescriptor
-import kotlinx.serialization.descriptors.buildClassSerialDescriptor
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
-import kotlinx.serialization.json.JsonDecoder
-import kotlinx.serialization.json.JsonEncoder
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 
 @Serializable
 public data class Message(
@@ -28,7 +23,7 @@ public data class Message(
     @SerialName("member") val partialMember: GuildMember? = null,
     @SerialName("content") val content: String,
     @SerialName("timestamp") val sentAt: String,
-    @SerialName("edited_timestamp") val editedAt: String?,
+    @SerialName("edited_timestamp") val editedAt: String? = null,
     @SerialName("tts") val isTTS: Boolean,
     @SerialName("mention_everyone") val mentionsEveryone: Boolean,
     @SerialName("mentions") val usersMentioned: List<User> = emptyList(),
@@ -42,6 +37,7 @@ public data class Message(
     @SerialName("type") val type: MessageType,
     @SerialName("activity") val activity: MessageActivity? = null,
     @SerialName("application") val application: MessageApplication? = null,
+    @SerialName("application_id") val applicationId: String? = null,
     @SerialName("message_reference") val reference: MessageReference? = null,
     @SerialName("flags") val flags: Int? = null,
     @SerialName("interaction") val interaction: MessageInteraction? = null,
@@ -55,6 +51,85 @@ public data class Message(
     @SerialName("referenced_message") val referencedMessage: Message? = null,
     @SerialName("mention_channels") val mentionChannels: List<ChannelMention> = emptyList(),
     @SerialName("position") val position: Int? = null,
+    @SerialName("resolved") val resolved: CommandInteractionDataResolved? = null,
+    @SerialName("call") val call: MessageCall? = null,
+    @SerialName("shared_client_theme") val sharedClientTheme: SharedClientTheme? = null,
+    @SerialName("actor") val actor: User? = null,
+    @SerialName("channel_type") val channelType: ChannelType? = null
+) {
+    public val messageFlags: MessageFlags
+        get() = MessageFlags(flags ?: 0)
+}
+
+public enum class MessageFlag(public val mask: Int) {
+    CROSSPOSTED(1 shl 0),
+    IS_CROSSPOST(1 shl 1),
+    SUPPRESS_EMBEDS(1 shl 2),
+    SOURCE_MESSAGE_DELETED(1 shl 3),
+    URGENT(1 shl 4),
+    HAS_THREAD(1 shl 5),
+    EPHEMERAL(1 shl 6),
+    LOADING(1 shl 7),
+    FAILED_TO_MENTION_SOME_ROLES_IN_THREAD(1 shl 8),
+    SUPPRESS_NOTIFICATIONS(1 shl 12),
+    IS_VOICE_MESSAGE(1 shl 13),
+    HAS_SNAPSHOT(1 shl 14),
+    IS_COMPONENTS_V2(1 shl 15)
+}
+
+@Serializable(with = MessageFlagsSerializer::class)
+public data class MessageFlags(val value: Int) {
+    public operator fun contains(flag: MessageFlag): Boolean = (value and flag.mask) == flag.mask
+    public operator fun contains(flags: MessageFlags): Boolean = (value and flags.value) == flags.value
+    public operator fun plus(flags: Int): MessageFlags = MessageFlags(value or flags)
+    public operator fun plus(flags: MessageFlags): MessageFlags = plus(flags.value)
+    public operator fun plus(flag: MessageFlag): MessageFlags = plus(flag.mask)
+    public operator fun plus(flags: Collection<MessageFlag>): MessageFlags =
+        MessageFlags(flags.fold(value) { acc, flag -> acc or flag.mask })
+    public operator fun minus(flags: Int): MessageFlags = MessageFlags(value and flags.inv())
+    public operator fun minus(flags: MessageFlags): MessageFlags = minus(flags.value)
+    public operator fun minus(flag: MessageFlag): MessageFlags = minus(flag.mask)
+    public operator fun minus(flags: Collection<MessageFlag>): MessageFlags =
+        MessageFlags(flags.fold(value) { acc, flag -> acc and flag.mask.inv() })
+
+    public companion object {
+        public val NONE: MessageFlags = MessageFlags(0)
+        public val ALL: MessageFlags = of(*MessageFlag.entries.toTypedArray())
+        public fun of(vararg flags: MessageFlag): MessageFlags =
+            MessageFlags(flags.fold(0) { acc, flag -> acc or flag.mask })
+    }
+}
+
+public object MessageFlagsSerializer : KSerializer<MessageFlags> {
+    override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("MessageFlags", PrimitiveKind.INT)
+    override fun deserialize(decoder: Decoder): MessageFlags = MessageFlags(decoder.decodeInt())
+    override fun serialize(encoder: Encoder, value: MessageFlags): Unit = encoder.encodeInt(value.value)
+}
+
+@Serializable
+public data class MessageCall(
+    @SerialName("participants") val participants: List<String>,
+    @SerialName("ended_timestamp") val endedTimestamp: String? = null
+)
+
+@Serializable(with = BaseThemeTypeSerializer::class)
+public enum class BaseThemeType(public override val code: Int) : CodeEnum {
+    UNKNOWN(-1),
+    UNSET(0),
+    DARK(1),
+    LIGHT(2),
+    DARKER(3),
+    MIDNIGHT(4)
+}
+
+public class BaseThemeTypeSerializer : CodeEnumSerializer<BaseThemeType>(BaseThemeType.UNKNOWN, BaseThemeType.entries.toTypedArray())
+
+@Serializable
+public data class SharedClientTheme(
+    @SerialName("colors") val colors: List<String>,
+    @SerialName("gradient_angle") val gradientAngle: Int,
+    @SerialName("base_mix") val baseMix: Int,
+    @SerialName("base_theme") val baseTheme: BaseThemeType? = null
 )
 
 @Serializable(with = MessageTypeSerializer::class)
@@ -101,6 +176,14 @@ public enum class MessageType(public override val code: Int) : CodeEnum {
 
 public class MessageTypeSerializer : CodeEnumSerializer<MessageType>(MessageType.UNKNOWN, MessageType.entries.toTypedArray())
 
+@Serializable(with = PollLayoutTypeSerializer::class)
+public enum class PollLayoutType(public override val code: Int) : CodeEnum {
+    UNKNOWN(-1),
+    DEFAULT(1)
+}
+
+public class PollLayoutTypeSerializer : CodeEnumSerializer<PollLayoutType>(PollLayoutType.UNKNOWN, PollLayoutType.entries.toTypedArray())
+
 @Serializable
 public data class Poll(
     @SerialName("question") val question: PollMedia,
@@ -143,7 +226,10 @@ public data class InteractionMetadata(
     @SerialName("user") val user: User,
     @SerialName("authorizing_integration_owners") val authorizingIntegrationOwners: Map<String, String> = emptyMap(),
     @SerialName("original_response_message_id") val originalResponseMessageId: String? = null,
-    @SerialName("interacted_message_id") val interactedMessageId: String? = null
+    @SerialName("interacted_message_id") val interactedMessageId: String? = null,
+    @SerialName("target_user") val targetUser: User? = null,
+    @SerialName("target_message_id") val targetMessageId: String? = null,
+    @SerialName("triggering_interaction_metadata") val triggeringInteractionMetadata: InteractionMetadata? = null
 )
 
 @Serializable
@@ -166,10 +252,11 @@ public enum class MessageActivityType(public override val code: Int) : CodeEnum 
     JOIN(1),
     SPECTATE(2),
     LISTEN(3),
-    JOIN_REQUEST(5)
+    JOIN_REQUEST(5),
+    STREAM_REQUEST(6)
 }
 
-public class MessageActivityTypeSerializer : CodeEnumSerializer<MessageActivityType>(MessageActivityType.UNKNOWN, MessageActivityType.values())
+public class MessageActivityTypeSerializer : CodeEnumSerializer<MessageActivityType>(MessageActivityType.UNKNOWN, MessageActivityType.entries.toTypedArray())
 
 @Serializable
 public data class MessageApplication(
@@ -225,6 +312,7 @@ public data class MessageSnapshotData(
     @SerialName("flags") val flags: Int? = null,
     @SerialName("mentions") val mentions: List<User> = emptyList(),
     @SerialName("mention_roles") val mentionRoles: List<String> = emptyList(),
+    @SerialName("stickers") val stickers: List<Sticker> = emptyList(),
     @SerialName("sticker_items") val stickerItems: List<PartialSticker> = emptyList(),
     @SerialName("components") val components: List<MessageComponent> = emptyList()
 )
@@ -254,155 +342,4 @@ public data class MessageInteraction(
     @SerialName("name") val commandName: String,
     @SerialName("user") val invokingUser: User,
     @SerialName("member") val guildMember: GuildMember? = null
-)
-
-@Serializable(with = MessageComponentSerializer::class)
-public sealed class MessageComponent {
-    public abstract val type: Int
-}
-
-@Serializable
-public data class ActionRow(
-    @SerialName("components") public val components: List<MessageComponent>
-) : MessageComponent() {
-    public constructor(component: MessageComponent) : this(listOf(component))
-
-    override val type: Int = 1
-}
-
-@Serializable
-public data class Button(
-    @SerialName("custom_id") public val customId: String? = null,
-    @SerialName("disabled") public val disabled: Boolean = false,
-    @SerialName("style") public val style: ButtonStyle,
-    @SerialName("label") public val label: String? = null,
-    @SerialName("emoji") public val emoji: PartialEmoji? = null,
-    @SerialName("url") public val url: String? = null
-) : MessageComponent() {
-    override val type: Int = 2
-}
-
-@Serializable
-public data class TextSelectMenu(
-    @SerialName("custom_id") public val customId: String,
-    @SerialName("disabled") public val disabled: Boolean = false,
-    @SerialName("options") public val options: List<SelectOption>,
-    @SerialName("placeholder") public val placeholder: String? = null,
-    @SerialName("min_values") public val minValues: Int = 1,
-    @SerialName("max_values") public val maxValues: Int = 1
-) : MessageComponent() {
-    override val type: Int = 3
-}
-
-@Serializable
-public data class TextInput(
-    @SerialName("custom_id") public val customId: String,
-    @SerialName("disabled") public val disabled: Boolean = false,
-    @SerialName("label") public val label: String,
-    @SerialName("style") public val style: TextInputStyle = TextInputStyle.Short,
-    @SerialName("placeholder") public val placeholder: String? = null,
-    @SerialName("min_length") public val mindLength: Int = 0,
-    @SerialName("max_length") public val maxLength: Int = 4000,
-    @SerialName("required") public val required: Boolean = true,
-    @SerialName("value") public val presetValue: String? = null
-) : MessageComponent() {
-    override val type: Int = 4
-}
-
-@Serializable(with = TextInputStyleSerializer::class)
-public enum class TextInputStyle(public override val code: Int) : CodeEnum {
-    UNKNOWN(-1),
-    Short(1),
-    Paragraph(2)
-}
-
-public class TextInputStyleSerializer : CodeEnumSerializer<TextInputStyle>(TextInputStyle.UNKNOWN, TextInputStyle.values())
-
-@Serializable
-public data class UserSelectMenu(
-    @SerialName("custom_id") public val customId: String,
-    @SerialName("disabled") public val disabled: Boolean = false,
-    @SerialName("placeholder") public val placeholder: String? = null,
-    @SerialName("min_values") public val minValues: Int = 1,
-    @SerialName("max_values") public val maxValues: Int = 1
-) : MessageComponent() {
-    override val type: Int = 5
-}
-
-@Serializable
-public data class RoleSelectMenu(
-    @SerialName("custom_id") public val customId: String,
-    @SerialName("disabled") public val disabled: Boolean = false,
-    @SerialName("placeholder") public val placeholder: String? = null,
-    @SerialName("min_values") public val minValues: Int = 1,
-    @SerialName("max_values") public val maxValues: Int = 1,
-) : MessageComponent() {
-    override val type: Int = 6
-}
-
-@Serializable
-public data class MentionableSelectMenu(
-    @SerialName("custom_id") public val customId: String,
-    @SerialName("disabled") public val disabled: Boolean = false,
-    @SerialName("placeholder") public val placeholder: String? = null,
-    @SerialName("min_values") public val minValues: Int = 1,
-    @SerialName("max_values") public val maxValues: Int = 1,
-) : MessageComponent() {
-    override val type: Int = 7
-}
-
-@Serializable
-public data class ChannelSelectMenu(
-    @SerialName("custom_id") public val customId: String,
-    @SerialName("disabled") public val disabled: Boolean = false,
-    @SerialName("channel_types") public val channelTypes: List<ChannelType> = ChannelType.values().toList(),
-    @SerialName("placeholder") public val placeholder: String? = null,
-    @SerialName("min_values") public val minValues: Int = 1,
-    @SerialName("max_values") public val maxValues: Int = 1,
-) : MessageComponent() {
-    override val type: Int = 8
-}
-
-@Serializable(with = UnknownComponentSerializer::class)
-public data class UnknownComponent(
-    override val type: Int,
-    val data: JsonObject = JsonObject(emptyMap())
-) : MessageComponent()
-
-public object UnknownComponentSerializer : KSerializer<UnknownComponent> {
-    override val descriptor: SerialDescriptor = buildClassSerialDescriptor("UnknownComponent")
-
-    override fun deserialize(decoder: Decoder): UnknownComponent {
-        val jsonDecoder = decoder as? JsonDecoder ?: error("Can be deserialized only by JSON")
-        val jsonObject = jsonDecoder.decodeJsonElement().jsonObject
-        val type = jsonObject["type"]?.jsonPrimitive?.intOrNull ?: -1
-        return UnknownComponent(type, jsonObject)
-    }
-
-    override fun serialize(encoder: Encoder, value: UnknownComponent) {
-        val jsonEncoder = encoder as? JsonEncoder ?: error("Can be serialized only by JSON")
-        jsonEncoder.encodeJsonElement(value.data)
-    }
-}
-
-@Serializable(with = ButtonStyleSerializer::class)
-public enum class ButtonStyle(public override val code: Int) : CodeEnum {
-    UNKNOWN(-1),
-    Primary(1),
-    Secondary(2),
-    Success(3),
-    Danger(4),
-    Link(5),
-    Premium(6)
-}
-
-public class ButtonStyleSerializer : CodeEnumSerializer<ButtonStyle>(ButtonStyle.UNKNOWN, ButtonStyle.values())
-
-@Serializable
-public data class SelectOption(
-    @SerialName("label") public val label: String,
-    @SerialName("value") public val value: String,
-    @SerialName("description") public val description: String? = null,
-    @SerialName("emoji") public val emoji: PartialEmoji? = null,
-    @SerialName("default") public val default: Boolean = false
 )

@@ -3,6 +3,7 @@ package com.jessecorbett.diskord.api.gateway.events
 import com.jessecorbett.diskord.api.common.*
 import com.jessecorbett.diskord.api.event.GuildScheduledEvent
 import com.jessecorbett.diskord.api.soundboard.SoundboardSound
+import com.jessecorbett.diskord.api.stage.StageInstance
 import com.jessecorbett.diskord.util.defaultJson
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
@@ -14,6 +15,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.encodeToJsonElement
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
 @Serializable(with = CreatedGuildSerializer::class)
@@ -37,12 +39,12 @@ public data class AvailableGuildExtras(
     val large: Boolean,
     val unavailable: Boolean = false,
     @SerialName("member_count") val memberCount: Int,
-    @SerialName("voice_states") val voiceStates: List<VoiceState>,
-    val members: List<GuildMember>,
-    val channels: List<Channel>,
-    val threads: List<GuildThread>,
-    val presences: List<PresenceUpdate>,
-    @SerialName("stage_instances") val stageInstances: List<StageInstance>,
+    @SerialName("voice_states") val voiceStates: List<VoiceState> = emptyList(),
+    val members: List<GuildMember> = emptyList(),
+    val channels: List<Channel> = emptyList(),
+    val threads: List<GuildThread> = emptyList(),
+    val presences: List<PresenceUpdate> = emptyList(),
+    @SerialName("stage_instances") val stageInstances: List<StageInstance> = emptyList(),
     @SerialName("guild_scheduled_events") val scheduledEvents: List<GuildScheduledEvent> = emptyList(),
     @SerialName("soundboard_sounds") val soundboardSounds: List<SoundboardSound> = emptyList()
 )
@@ -50,7 +52,7 @@ public data class AvailableGuildExtras(
 @Serializable
 public data class UnavailableGuild(
     override val id: String,
-    override val unavailable: Boolean
+    override val unavailable: Boolean = false
 ) : CreatedGuild
 
 /**
@@ -73,9 +75,13 @@ internal object CreatedGuildSerializer : KSerializer<CreatedGuild> {
     }
 
     override fun serialize(encoder: Encoder, value: CreatedGuild) {
-        val json = when (value) {
-            is AvailableGuild -> defaultJson.encodeToJsonElement(value)
-            is UnavailableGuild -> defaultJson.encodeToJsonElement(value)
+        val json: JsonElement = when (value) {
+            is AvailableGuild -> {
+                val guildObj = defaultJson.encodeToJsonElement(Guild.serializer(), value.guild).jsonObject
+                val extrasObj = defaultJson.encodeToJsonElement(AvailableGuildExtras.serializer(), value.extras).jsonObject
+                JsonObject(guildObj + extrasObj)
+            }
+            is UnavailableGuild -> defaultJson.encodeToJsonElement(UnavailableGuild.serializer(), value)
         }
         encoder.encodeSerializableValue(JsonElement.serializer(), json)
     }

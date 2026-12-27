@@ -1,7 +1,6 @@
 package com.jessecorbett.diskord.api.gateway.events
 
 import com.jessecorbett.diskord.api.common.BareUser
-import com.jessecorbett.diskord.api.common.UserStatus
 import com.jessecorbett.diskord.api.gateway.model.UserStatusActivity
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -9,10 +8,10 @@ import kotlinx.serialization.Serializable
 @Serializable
 public data class PresenceUpdate(
     @SerialName("user") val user: BareUser,
-    @SerialName("guild_id") val guildId: String,
-    @SerialName("status") val status: String,
-    @SerialName("activities") val activities: List<UserStatusActivity>,
-    @SerialName("client_status") val clientStatus: ClientStatus
+    @SerialName("guild_id") val guildId: String? = null,
+    @SerialName("status") val status: String = "",
+    @SerialName("activities") val activities: List<UserStatusActivity> = emptyList(),
+    @SerialName("client_status") val clientStatus: ClientStatus = ClientStatus()
 )
 
 @Serializable

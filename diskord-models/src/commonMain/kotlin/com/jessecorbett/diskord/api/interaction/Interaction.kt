@@ -4,9 +4,31 @@ import com.jessecorbett.diskord.api.common.*
 import com.jessecorbett.diskord.api.interaction.command.CommandType
 import com.jessecorbett.diskord.internal.CodeEnum
 import com.jessecorbett.diskord.internal.CodeEnumSerializer
+import kotlinx.serialization.DeserializationStrategy
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.descriptors.buildClassSerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.JsonClassDiscriminator
+import kotlinx.serialization.json.JsonContentPolymorphicSerializer
+import kotlinx.serialization.json.JsonDecoder
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonEncoder
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+
+@Serializable
+public data class InteractionPartialGuild(
+    @SerialName("id") public val id: String,
+    @SerialName("locale") public val locale: String? = null,
+    @SerialName("features") public val features: List<String> = emptyList()
+)
 
 @Serializable
 @JsonClassDiscriminator("type")
@@ -19,6 +41,7 @@ public sealed class Interaction {
     public abstract val context: InteractionContextType?
     public abstract val authorizingIntegrationOwners: Map<String, String>
     public abstract val entitlements: List<com.jessecorbett.diskord.api.monetization.Entitlement>
+    public abstract val guild: InteractionPartialGuild?
     public abstract val channel: Channel?
     public abstract val attachmentSizeLimit: Int?
 }
@@ -46,6 +69,7 @@ public data class InteractionPing(
     @SerialName("context") override val context: InteractionContextType? = null,
     @SerialName("authorizing_integration_owners") override val authorizingIntegrationOwners: Map<String, String> = emptyMap(),
     @SerialName("entitlements") override val entitlements: List<com.jessecorbett.diskord.api.monetization.Entitlement> = emptyList(),
+    @SerialName("guild") override val guild: InteractionPartialGuild? = null,
     @SerialName("channel") override val channel: Channel? = null,
     @SerialName("attachment_size_limit") override val attachmentSizeLimit: Int? = null
 ) : Interaction()
@@ -59,6 +83,7 @@ public data class ApplicationCommand(
     @SerialName("version") override val version: Int,
     @SerialName("app_permissions") override val appPermissions: String? = null,
     @SerialName("data") val data: Data,
+    @SerialName("guild") override val guild: InteractionPartialGuild? = null,
     @SerialName("guild_id") val guildId: String? = null,
     @SerialName("channel_id") val channelId: String? = null,
     @SerialName("member") val member: GuildMember? = null,
@@ -77,6 +102,7 @@ public data class ApplicationCommand(
     public sealed class Data {
         public abstract val commandId: String
         public abstract val commandName: String
+        public abstract val guildId: String?
     }
 
     @Serializable
@@ -85,7 +111,8 @@ public data class ApplicationCommand(
         @SerialName("id") override val commandId: String,
         @SerialName("name") override val commandName: String,
         @SerialName("resolved") public val resolvedResources: CommandInteractionDataResolved? = null,
-        @SerialName("options") public val options: List<CommandInteractionOptionResponse> = emptyList()
+        @SerialName("options") public val options: List<CommandInteractionOptionResponse> = emptyList(),
+        @SerialName("guild_id") override val guildId: String? = null
     ) : Data()
 
     @Serializable
@@ -94,6 +121,8 @@ public data class ApplicationCommand(
         @SerialName("id") override val commandId: String,
         @SerialName("name") override val commandName: String,
         @SerialName("resolved") public val convertedUsersRolesChannels: CommandInteractionDataResolved? = null,
+        @SerialName("target_id") public val targetId: String? = null,
+        @SerialName("guild_id") override val guildId: String? = null
     ) : Data()
 
     @Serializable
@@ -102,6 +131,16 @@ public data class ApplicationCommand(
         @SerialName("id") override val commandId: String,
         @SerialName("name") override val commandName: String,
         @SerialName("resolved") public val convertedUsersRolesChannels: CommandInteractionDataResolved? = null,
+        @SerialName("target_id") public val targetId: String? = null,
+        @SerialName("guild_id") override val guildId: String? = null
+    ) : Data()
+
+    @Serializable
+    @SerialName("4")
+    public data class PrimaryEntryPointData(
+        @SerialName("id") override val commandId: String,
+        @SerialName("name") override val commandName: String,
+        @SerialName("guild_id") override val guildId: String? = null
     ) : Data()
 }
 
@@ -111,6 +150,7 @@ public data class MessageComponent(
     @SerialName("id") override val id: String,
     @SerialName("application_id") override val applicationId: String,
     @SerialName("data") val data: Data,
+    @SerialName("guild") override val guild: InteractionPartialGuild? = null,
     @SerialName("guild_id") val guildId: String? = null,
     @SerialName("channel_id") val channelId: String? = null,
     @SerialName("member") val member: GuildMember? = null,
@@ -131,7 +171,9 @@ public data class MessageComponent(
     public data class Data(
         @SerialName("custom_id") public val customId: String,
         @SerialName("component_type") public val type: Int,
-        @SerialName("values") public val values: List<String> = emptyList()
+        @SerialName("values") public val values: List<String> = emptyList(),
+        @SerialName("resolved") public val resolved: CommandInteractionDataResolved? = null,
+        @SerialName("id") public val id: Int? = null
     )
 }
 
@@ -141,6 +183,7 @@ public data class AutocompletePrompt(
     @SerialName("id") override val id: String,
     @SerialName("application_id") override val applicationId: String,
     @SerialName("data") val data: CommandInteractionData? = null,
+    @SerialName("guild") override val guild: InteractionPartialGuild? = null,
     @SerialName("guild_id") val guildId: String? = null,
     @SerialName("channel_id") val channelId: String? = null,
     @SerialName("member") val member: GuildMember? = null,
@@ -164,10 +207,12 @@ public data class ModalSubmit(
     @SerialName("id") override val id: String,
     @SerialName("application_id") override val applicationId: String,
     @SerialName("data") val data: Data,
+    @SerialName("guild") override val guild: InteractionPartialGuild? = null,
     @SerialName("guild_id") val guildId: String? = null,
     @SerialName("channel_id") val channelId: String? = null,
     @SerialName("member") val member: GuildMember? = null,
     @SerialName("user") val user: User? = null,
+    @SerialName("message") val message: Message? = null,
     @SerialName("token") override val token: String,
     @SerialName("version") override val version: Int,
     @SerialName("app_permissions") override val appPermissions: String? = null,
@@ -182,18 +227,219 @@ public data class ModalSubmit(
     @Serializable
     public data class Data(
         @SerialName("custom_id") public val modalCustomId: String,
-        @SerialName("components") public val componentResponses: List<ActionRowResponse>
+        @SerialName("components") public val componentResponses: List<ModalSubmitComponent>,
+        @SerialName("resolved") public val resolved: CommandInteractionDataResolved? = null
     )
 
-    @Serializable
-    public data class ActionRowResponse(public val components: List<ComponentResponse>)
+    @Serializable(with = ModalSubmitComponentSerializer::class)
+    public sealed class ModalSubmitComponent {
+        public abstract val type: Int
+        public abstract val id: Int?
+    }
 
     @Serializable
-    public data class ComponentResponse(
-        public val type: Int,
+    public data class ActionRowResponse(
+        @SerialName("components") public val components: List<ModalSubmitComponent>,
+        @SerialName("id") public override val id: Int? = null
+    ) : ModalSubmitComponent() {
+        @EncodeDefault(EncodeDefault.Mode.ALWAYS)
+        @SerialName("type")
+        public override val type: Int = 1
+    }
+
+    @Serializable
+    public data class StringSelectResponse(
         @SerialName("custom_id") public val customId: String,
-        public val value: String
-    )
+        @SerialName("values") public val values: List<String> = emptyList(),
+        @SerialName("id") public override val id: Int? = null
+    ) : ModalSubmitComponent() {
+        @EncodeDefault(EncodeDefault.Mode.ALWAYS)
+        @SerialName("type")
+        public override val type: Int = 3
+    }
+
+    @Serializable
+    public data class TextInputResponse(
+        @SerialName("custom_id") public val customId: String,
+        @SerialName("value") public val value: String,
+        @SerialName("id") public override val id: Int? = null
+    ) : ModalSubmitComponent() {
+        @EncodeDefault(EncodeDefault.Mode.ALWAYS)
+        @SerialName("type")
+        public override val type: Int = 4
+    }
+
+    @Serializable
+    public data class UserSelectResponse(
+        @SerialName("custom_id") public val customId: String,
+        @SerialName("values") public val values: List<String> = emptyList(),
+        @SerialName("id") public override val id: Int? = null
+    ) : ModalSubmitComponent() {
+        @EncodeDefault(EncodeDefault.Mode.ALWAYS)
+        @SerialName("type")
+        public override val type: Int = 5
+    }
+
+    @Serializable
+    public data class RoleSelectResponse(
+        @SerialName("custom_id") public val customId: String,
+        @SerialName("values") public val values: List<String> = emptyList(),
+        @SerialName("id") public override val id: Int? = null
+    ) : ModalSubmitComponent() {
+        @EncodeDefault(EncodeDefault.Mode.ALWAYS)
+        @SerialName("type")
+        public override val type: Int = 6
+    }
+
+    @Serializable
+    public data class MentionableSelectResponse(
+        @SerialName("custom_id") public val customId: String,
+        @SerialName("values") public val values: List<String> = emptyList(),
+        @SerialName("id") public override val id: Int? = null
+    ) : ModalSubmitComponent() {
+        @EncodeDefault(EncodeDefault.Mode.ALWAYS)
+        @SerialName("type")
+        public override val type: Int = 7
+    }
+
+    @Serializable
+    public data class ChannelSelectResponse(
+        @SerialName("custom_id") public val customId: String,
+        @SerialName("values") public val values: List<String> = emptyList(),
+        @SerialName("id") public override val id: Int? = null
+    ) : ModalSubmitComponent() {
+        @EncodeDefault(EncodeDefault.Mode.ALWAYS)
+        @SerialName("type")
+        public override val type: Int = 8
+    }
+
+    @Serializable
+    public data class TextDisplayResponse(
+        @SerialName("id") public override val id: Int? = null
+    ) : ModalSubmitComponent() {
+        @EncodeDefault(EncodeDefault.Mode.ALWAYS)
+        @SerialName("type")
+        public override val type: Int = 10
+    }
+
+    @Serializable
+    public data class LabelResponse(
+        @SerialName("component") public val component: ModalSubmitComponent,
+        @SerialName("id") public override val id: Int? = null
+    ) : ModalSubmitComponent() {
+        @EncodeDefault(EncodeDefault.Mode.ALWAYS)
+        @SerialName("type")
+        public override val type: Int = 18
+    }
+
+    @Serializable
+    public data class FileUploadResponse(
+        @SerialName("custom_id") public val customId: String,
+        @SerialName("values") public val values: List<String> = emptyList(),
+        @SerialName("id") public override val id: Int? = null
+    ) : ModalSubmitComponent() {
+        @EncodeDefault(EncodeDefault.Mode.ALWAYS)
+        @SerialName("type")
+        public override val type: Int = 19
+    }
+
+    @Serializable
+    public data class RadioGroupResponse(
+        @SerialName("custom_id") public val customId: String,
+        @SerialName("value") public val value: String? = null,
+        @SerialName("id") public override val id: Int? = null
+    ) : ModalSubmitComponent() {
+        @EncodeDefault(EncodeDefault.Mode.ALWAYS)
+        @SerialName("type")
+        public override val type: Int = 21
+    }
+
+    @Serializable
+    public data class CheckboxGroupResponse(
+        @SerialName("custom_id") public val customId: String,
+        @SerialName("values") public val values: List<String> = emptyList(),
+        @SerialName("id") public override val id: Int? = null
+    ) : ModalSubmitComponent() {
+        @EncodeDefault(EncodeDefault.Mode.ALWAYS)
+        @SerialName("type")
+        public override val type: Int = 22
+    }
+
+    @Serializable
+    public data class CheckboxResponse(
+        @SerialName("custom_id") public val customId: String,
+        @SerialName("value") public val value: Boolean,
+        @SerialName("id") public override val id: Int? = null
+    ) : ModalSubmitComponent() {
+        @EncodeDefault(EncodeDefault.Mode.ALWAYS)
+        @SerialName("type")
+        public override val type: Int = 23
+    }
+
+    @Serializable
+    public data class ColorPickerResponse(
+        @SerialName("custom_id") public val customId: String,
+        @SerialName("value") public val value: Int? = null,
+        @SerialName("id") public override val id: Int? = null
+    ) : ModalSubmitComponent() {
+        @EncodeDefault(EncodeDefault.Mode.ALWAYS)
+        @SerialName("type")
+        public override val type: Int = 28
+    }
+
+    @Serializable(with = UnknownModalComponentResponseSerializer::class)
+    public data class UnknownModalComponentResponse(
+        public override val type: Int,
+        public val data: JsonObject = JsonObject(emptyMap()),
+        public override val id: Int? = data["id"]?.jsonPrimitive?.intOrNull
+    ) : ModalSubmitComponent()
+}
+
+public object ModalSubmitComponentSerializer :
+    JsonContentPolymorphicSerializer<ModalSubmit.ModalSubmitComponent>(ModalSubmit.ModalSubmitComponent::class) {
+    override fun selectDeserializer(element: JsonElement): DeserializationStrategy<ModalSubmit.ModalSubmitComponent> {
+        val obj = element.jsonObject
+        val type = obj["type"]?.jsonPrimitive?.intOrNull
+        return when (type) {
+            1 -> ModalSubmit.ActionRowResponse.serializer()
+            3 -> ModalSubmit.StringSelectResponse.serializer()
+            4 -> ModalSubmit.TextInputResponse.serializer()
+            5 -> ModalSubmit.UserSelectResponse.serializer()
+            6 -> ModalSubmit.RoleSelectResponse.serializer()
+            7 -> ModalSubmit.MentionableSelectResponse.serializer()
+            8 -> ModalSubmit.ChannelSelectResponse.serializer()
+            10 -> ModalSubmit.TextDisplayResponse.serializer()
+            18 -> ModalSubmit.LabelResponse.serializer()
+            19 -> ModalSubmit.FileUploadResponse.serializer()
+            21 -> ModalSubmit.RadioGroupResponse.serializer()
+            22 -> ModalSubmit.CheckboxGroupResponse.serializer()
+            23 -> ModalSubmit.CheckboxResponse.serializer()
+            28 -> ModalSubmit.ColorPickerResponse.serializer()
+            null -> if ("components" in obj) {
+                ModalSubmit.ActionRowResponse.serializer()
+            } else {
+                ModalSubmit.UnknownModalComponentResponse.serializer()
+            }
+            else -> ModalSubmit.UnknownModalComponentResponse.serializer()
+        }
+    }
+}
+
+public object UnknownModalComponentResponseSerializer : KSerializer<ModalSubmit.UnknownModalComponentResponse> {
+    override val descriptor: SerialDescriptor = buildClassSerialDescriptor("UnknownModalComponentResponse")
+
+    override fun deserialize(decoder: Decoder): ModalSubmit.UnknownModalComponentResponse {
+        val jsonDecoder = decoder as? JsonDecoder ?: error("Can be deserialized only by JSON")
+        val jsonObject = jsonDecoder.decodeJsonElement().jsonObject
+        val type = jsonObject["type"]?.jsonPrimitive?.intOrNull ?: -1
+        val id = jsonObject["id"]?.jsonPrimitive?.intOrNull
+        return ModalSubmit.UnknownModalComponentResponse(type, jsonObject, id)
+    }
+
+    override fun serialize(encoder: Encoder, value: ModalSubmit.UnknownModalComponentResponse) {
+        val jsonEncoder = encoder as? JsonEncoder ?: error("Can be serialized only by JSON")
+        jsonEncoder.encodeJsonElement(value.data)
+    }
 }
 
 @Serializable
@@ -203,10 +449,8 @@ public data class CommandInteractionData(
     @SerialName("type") val type: CommandType,
     @SerialName("resolved") val resolved: CommandInteractionDataResolved? = null,
     @SerialName("options") val options: List<CommandInteractionOptionResponse> = emptyList(),
-    @SerialName("custom_id") val customId: String? = null,
-    @SerialName("component_type") val componentType: Int? = null,
-    @SerialName("values") val values: List<Unit>? = null,
-    @SerialName("target_id") val targetId: String? = null,
+    @SerialName("guild_id") val guildId: String? = null,
+    @SerialName("target_id") val targetId: String? = null
 )
 
 @Serializable
@@ -221,6 +465,7 @@ public data class CommandInteractionDataResolved(
 )
 
 @Serializable
+@JsonClassDiscriminator("type")
 public sealed class CommandInteractionOptionResponse {
     public abstract val name: String
 }
@@ -229,14 +474,14 @@ public sealed class CommandInteractionOptionResponse {
 @SerialName("1")
 public data class SubCommandResponse(
     override val name: String,
-    val options: List<CommandInteractionOptionResponse>,
+    val options: List<CommandInteractionOptionResponse> = emptyList(),
 ) : CommandInteractionOptionResponse()
 
 @Serializable
 @SerialName("2")
 public data class SubCommandGroupResponse(
     override val name: String,
-    val options: List<CommandInteractionOptionResponse>,
+    val options: List<CommandInteractionOptionResponse> = emptyList(),
 ) : CommandInteractionOptionResponse()
 
 @Serializable
@@ -244,13 +489,15 @@ public data class SubCommandGroupResponse(
 public data class StringResponse(
     override val name: String,
     val value: String?,
+    @SerialName("focused") val focused: Boolean = false,
 ) : CommandInteractionOptionResponse()
 
 @Serializable
 @SerialName("4")
 public data class IntegerResponse(
     override val name: String,
-    val value: Int?,
+    val value: Long?,
+    @SerialName("focused") val focused: Boolean = false,
 ) : CommandInteractionOptionResponse()
 
 @Serializable
@@ -292,7 +539,8 @@ public data class MentionableResponse(
 @SerialName("10")
 public data class NumberResponse(
     override val name: String,
-    val value: Float?,
+    val value: Double?,
+    @SerialName("focused") val focused: Boolean = false,
 ) : CommandInteractionOptionResponse()
 
 @Serializable

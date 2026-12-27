@@ -31,7 +31,7 @@ class RestClientTest {
         assertEquals(HttpStatusCode.OK, response.status)
         assertEquals("Bot my-secret-token", authHeader)
         assertNotNull(userAgentHeader)
-        assertTrue(userAgentHeader!!.startsWith("DiscordBot: ("))
+        assertTrue(userAgentHeader!!.startsWith("DiscordBot ("))
     }
 
     @Test
@@ -190,5 +190,113 @@ class RestClientTest {
             listOf(HttpMethod.Get, HttpMethod.Post, HttpMethod.Put, HttpMethod.Patch, HttpMethod.Delete),
             executedMethods
         )
+    }
+
+    @Test
+    fun testStatus405ThrowsMethodNotAllowed() = runTest {
+        val engine = MockEngine {
+            respond(
+                content = "Method Not Allowed",
+                status = HttpStatusCode.MethodNotAllowed
+            )
+        }
+
+        val client = DefaultRestClient(DiscordUserType.BOT, "token", engine = engine)
+        assertFailsWith<DiscordMethodNotAllowedException> {
+            client.GET("/method-not-allowed")
+        }
+    }
+
+    @Test
+    fun testGlobal429WithoutResetHeaderDoesNotHang() = runTest {
+        var attempts = 0
+        val engine = MockEngine {
+            attempts++
+            if (attempts == 1) {
+                respond(
+                    content = """{"message": "You are being rate limited.", "retry_after": 0.01, "global": true}""",
+                    status = HttpStatusCode.TooManyRequests,
+                    headers = headersOf(
+                        HttpHeaders.ContentType to listOf("application/json"),
+                        "Retry-After" to listOf("0.01"),
+                        "X-RateLimit-Global" to listOf("true"),
+                        "X-RateLimit-Scope" to listOf("global")
+                    )
+                )
+            } else {
+                respond(
+                    content = """{"ok": true}""",
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json")
+                )
+            }
+        }
+
+        val client = DefaultRestClient(DiscordUserType.BOT, "token", engine = engine)
+        val response = client.GET("/global-limited")
+        assertEquals(HttpStatusCode.OK, response.status)
+        assertEquals(2, attempts)
+    }
+
+    @Test
+    fun testNonJson429FallsBackToRetryAfterHeader() = runTest {
+        var attempts = 0
+        val engine = MockEngine {
+            attempts++
+            if (attempts == 1) {
+                respond(
+                    content = "<html>Cloudflare 429</html>",
+                    status = HttpStatusCode.TooManyRequests,
+                    headers = headersOf(
+                        HttpHeaders.ContentType to listOf("text/html"),
+                        "Retry-After" to listOf("0.01")
+                    )
+                )
+            } else {
+                respond(
+                    content = """{"ok": true}""",
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json")
+                )
+            }
+        }
+
+        val client = DefaultRestClient(DiscordUserType.BOT, "token", engine = engine)
+        val response = client.GET("/cf-limited")
+        assertEquals(HttpStatusCode.OK, response.status)
+        assertEquals(2, attempts)
+    }
+
+    @Test
+    fun testSharedScope429RetriesWithoutPoisoningBucket() = runTest {
+        var attempts = 0
+        val engine = MockEngine {
+            attempts++
+            if (attempts == 1) {
+                respond(
+                    content = """{"message": "The resource is being rate limited.", "retry_after": 0.01, "global": false}""",
+                    status = HttpStatusCode.TooManyRequests,
+                    headers = headersOf(
+                        HttpHeaders.ContentType to listOf("application/json"),
+                        "X-RateLimit-Limit" to listOf("10"),
+                        "X-RateLimit-Remaining" to listOf("9"),
+                        "X-RateLimit-Reset-After" to listOf("60.0"),
+                        "X-RateLimit-Bucket" to listOf("shared-bucket"),
+                        "X-RateLimit-Scope" to listOf("shared")
+                    )
+                )
+            } else {
+                respond(
+                    content = """{"ok": true}""",
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json")
+                )
+            }
+        }
+
+        val client = DefaultRestClient(DiscordUserType.BOT, "token", engine = engine)
+        val response = client.POST("/channels/123/messages")
+        assertEquals(HttpStatusCode.OK, response.status)
+        assertEquals(2, attempts)
     }
 }

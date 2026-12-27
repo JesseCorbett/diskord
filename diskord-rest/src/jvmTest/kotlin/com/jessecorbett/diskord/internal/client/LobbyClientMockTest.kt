@@ -165,11 +165,13 @@ class LobbyClientMockTest {
     }
 
     @Test
-    fun testLinkChannel() = runTest {
+    fun testLinkAndUnlinkChannel() = runTest {
         var requestedPath: String? = null
+        var requestBody: String? = null
 
         val engine = MockEngine { request ->
             requestedPath = request.url.fullPath
+            requestBody = request.body.toByteArray().decodeToString()
             respond(
                 content = sampleLobbyJson,
                 status = HttpStatusCode.OK,
@@ -182,5 +184,10 @@ class LobbyClientMockTest {
 
         lobbyClient.linkChannel("lobby_123", "chan_999")
         assertEquals("/api/v10/lobbies/lobby_123/channel-linking", requestedPath)
+        assertEquals("""{"channel_id":"chan_999"}""", requestBody)
+
+        lobbyClient.unlinkChannel("lobby_123")
+        assertEquals("/api/v10/lobbies/lobby_123/channel-linking", requestedPath)
+        assertEquals("{}", requestBody)
     }
 }

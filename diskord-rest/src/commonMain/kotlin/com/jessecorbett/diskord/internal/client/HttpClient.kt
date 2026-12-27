@@ -9,16 +9,21 @@ import io.ktor.client.plugins.logging.*
 import io.ktor.serialization.kotlinx.json.*
 import kotlinx.serialization.json.Json
 
-private const val BOT_AUTH_PREFIX = "-> Authorization: Bot"
+private val AUTH_HEADER_PREFIXES = listOf(
+    "-> Authorization: Bot",
+    "-> Authorization: Bearer",
+    "-> Authorization: Basic"
+)
 
 private fun HttpClientConfig<*>.configure(json: Json, block: HttpClientConfig<*>.() -> Unit) {
     install(Logging) {
         logger = object : Logger {
             private val delegate = Logger.DEFAULT
             override fun log(message: String) {
+                val matchedPrefix = if (!DEBUG_MODE) AUTH_HEADER_PREFIXES.firstOrNull { message.startsWith(it) } else null
                 delegate.log(
-                    if (!DEBUG_MODE && message.startsWith(BOT_AUTH_PREFIX)) {
-                        "$BOT_AUTH_PREFIX <token hidden>"
+                    if (matchedPrefix != null) {
+                        "$matchedPrefix <token hidden>"
                     } else {
                         message
                     }

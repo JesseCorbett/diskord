@@ -18,8 +18,14 @@ public data class Webhook(
     @SerialName("token") val token: String? = null,
     @SerialName("application_id") val applicationId: String? = null,
     @SerialName("source_guild") val sourceGuild: PartialGuild? = null,
-    @SerialName("source_channel") val sourceChannel: Channel? = null,
+    @SerialName("source_channel") val sourceChannel: WebhookSourceChannel? = null,
     @SerialName("url") val url: String? = null
+)
+
+@Serializable
+public data class WebhookSourceChannel(
+    @SerialName("id") val id: String,
+    @SerialName("name") val name: String
 )
 
 @Serializable(with = WebhookTypeSerializer::class)

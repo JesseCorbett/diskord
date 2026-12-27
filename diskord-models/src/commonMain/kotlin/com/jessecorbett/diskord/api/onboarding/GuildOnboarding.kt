@@ -12,7 +12,7 @@ public data class GuildOnboarding(
     @SerialName("prompts") val prompts: List<OnboardingPrompt>,
     @SerialName("default_channel_ids") val defaultChannelIds: List<String>,
     @SerialName("enabled") val enabled: Boolean,
-    @SerialName("mode") val mode: OnboardingMode
+    @SerialName("mode") val mode: OnboardingMode = OnboardingMode.ONBOARDING_DEFAULT
 )
 
 @Serializable

@@ -5,6 +5,7 @@ import com.jessecorbett.diskord.util.DiskordInternals
 import io.ktor.client.call.body
 import io.ktor.client.request.header
 import io.ktor.client.request.setBody
+import io.ktor.http.encodeURLParameter
 
 @OptIn(DiskordInternals::class)
 public class StageInstanceClient(client: RestClient) : RestClient by client {
@@ -22,8 +23,8 @@ public class StageInstanceClient(client: RestClient) : RestClient by client {
         stageInstance: CreateStageInstance,
         reason: String? = null
     ): StageInstance =
-        POST("/stage-instances") {
-            if (reason != null) header("X-Audit-Log-Reason", reason)
+        POST("/stage-instances", omitNulls = true) {
+            if (reason != null) header("X-Audit-Log-Reason", reason.encodeURLParameter(spaceToPlus = false))
             setBody(stageInstance)
         }.body()
 
@@ -53,8 +54,8 @@ public class StageInstanceClient(client: RestClient) : RestClient by client {
         stageInstance: PatchStageInstance,
         reason: String? = null
     ): StageInstance =
-        PATCH("/stage-instances/$channelId") {
-            if (reason != null) header("X-Audit-Log-Reason", reason)
+        PATCH("/stage-instances/$channelId", omitNulls = true) {
+            if (reason != null) header("X-Audit-Log-Reason", reason.encodeURLParameter(spaceToPlus = false))
             setBody(stageInstance)
         }.body()
 
@@ -68,7 +69,7 @@ public class StageInstanceClient(client: RestClient) : RestClient by client {
      */
     public suspend fun deleteStageInstance(channelId: String, reason: String? = null) {
         DELETE("/stage-instances/$channelId") {
-            if (reason != null) header("X-Audit-Log-Reason", reason)
+            if (reason != null) header("X-Audit-Log-Reason", reason.encodeURLParameter(spaceToPlus = false))
         }.body<Unit>()
     }
 }

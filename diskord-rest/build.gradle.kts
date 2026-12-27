@@ -1,4 +1,4 @@
-import java.net.URL
+import java.net.URI
 
 plugins {
     `maven-publish`
@@ -13,52 +13,40 @@ plugins {
 group = rootProject.group
 version = rootProject.version
 
-val javadocJar by tasks.creating(Jar::class) {
+val javadocJar = tasks.register<Jar>("javadocJar") {
     group = "build"
-    dependsOn(tasks.dokkaHtml)
+    dependsOn(tasks.named("dokkaGeneratePublicationHtml"))
     archiveBaseName.set("${project.name}-jvm")
     archiveClassifier.set("javadoc")
-    from("${layout.buildDirectory}/dokka/html")
+    from(dokka.dokkaPublications.html.map { it.outputDirectory })
 }
 
-tasks {
-    dokkaHtmlPartial {
-        dokkaSourceSets {
-            configureEach {
-                sourceLink {
-                    // Unix based directory relative path to the root of the project (where you execute gradle respectively).
-                    localDirectory.set(file("src/commonMain/kotlin"))
-                    // URL showing where the source code can be accessed through the web browser
-                    remoteUrl.set(URL(
-                        "https://github.com/JesseCorbett/diskord/blob/master/diskord-rest/src/commonMain/kotlin/"))
-                    // Suffix which is used to append the line number to the URL. Use #L for GitHub
-                    remoteLineSuffix.set("#L")
-                }
-                sourceLink {
-                    localDirectory.set(file("src/jsMain/kotlin"))
-                    remoteUrl.set(URL(
-                        "https://github.com/JesseCorbett/diskord/blob/master/diskord-rest/src/commonMain/kotlin/"))
-                    remoteLineSuffix.set("#L")
-                }
-                sourceLink {
-                    localDirectory.set(file("src/jvmMain/kotlin"))
-                    remoteUrl.set(URL(
-                        "https://github.com/JesseCorbett/diskord/blob/master/diskord-rest/src/commonMain/kotlin/"))
-                    remoteLineSuffix.set("#L")
-                }
-                sourceLink {
-                    localDirectory.set(file("src/macMain/kotlin"))
-                    remoteUrl.set(URL(
-                        "https://github.com/JesseCorbett/diskord/blob/master/diskord-rest/src/commonMain/kotlin/"))
-                    remoteLineSuffix.set("#L")
-                }
-                sourceLink {
-                    localDirectory.set(file("src/winMain/kotlin"))
-                    remoteUrl.set(URL(
-                        "https://github.com/JesseCorbett/diskord/blob/master/diskord-rest/src/commonMain/kotlin/"))
-                    remoteLineSuffix.set("#L")
-                }
-            }
+dokka {
+    dokkaSourceSets.configureEach {
+        sourceLink {
+            localDirectory.set(file("src/commonMain/kotlin"))
+            remoteUrl.set(URI("https://github.com/JesseCorbett/diskord/blob/master/diskord-rest/src/commonMain/kotlin/"))
+            remoteLineSuffix.set("#L")
+        }
+        sourceLink {
+            localDirectory.set(file("src/jsMain/kotlin"))
+            remoteUrl.set(URI("https://github.com/JesseCorbett/diskord/blob/master/diskord-rest/src/commonMain/kotlin/"))
+            remoteLineSuffix.set("#L")
+        }
+        sourceLink {
+            localDirectory.set(file("src/jvmMain/kotlin"))
+            remoteUrl.set(URI("https://github.com/JesseCorbett/diskord/blob/master/diskord-rest/src/commonMain/kotlin/"))
+            remoteLineSuffix.set("#L")
+        }
+        sourceLink {
+            localDirectory.set(file("src/macMain/kotlin"))
+            remoteUrl.set(URI("https://github.com/JesseCorbett/diskord/blob/master/diskord-rest/src/commonMain/kotlin/"))
+            remoteLineSuffix.set("#L")
+        }
+        sourceLink {
+            localDirectory.set(file("src/winMain/kotlin"))
+            remoteUrl.set(URI("https://github.com/JesseCorbett/diskord/blob/master/diskord-rest/src/commonMain/kotlin/"))
+            remoteLineSuffix.set("#L")
         }
     }
 }
@@ -72,7 +60,7 @@ kotlin {
         }
     }
 
-    js(IR) {
+    js {
         nodejs()
 
         mavenPublication {
@@ -80,7 +68,7 @@ kotlin {
         }
     }
 
-    macosX64("mac") {
+    macosArm64("mac") {
 
     }
 
@@ -120,8 +108,8 @@ kotlin {
             }
         }
 
-        val jvmMain by getting {
-            jvmToolchain(21)
+        getByName("jvmMain") {
+            jvmToolchain(25)
             dependencies {
                 implementation(libs.logging.slf4j.api)
                 implementation(libs.logging.slf4j.simple)
@@ -129,8 +117,8 @@ kotlin {
                 implementation(libs.ktor.client.logging.jvm)
             }
         }
-        val jvmTest by getting {
-            jvmToolchain(21)
+        getByName("jvmTest") {
+            jvmToolchain(25)
             dependencies {
                 implementation(libs.kotlin.test.junit5)
                 implementation(libs.kotlinx.coroutines.test)
@@ -138,39 +126,21 @@ kotlin {
             }
         }
 
-        val jsMain by getting {
+        getByName("jsMain") {
             dependencies {
                 implementation(libs.ktor.client.js)
             }
         }
 
-        val macMain by getting {
+        getByName("macMain") {
             dependencies {
                 implementation(libs.ktor.client.darwin)
             }
         }
 
-        val winMain by getting {
+        getByName("winMain") {
             dependencies {
                 implementation(libs.ktor.client.winhttp)
-            }
-        }
-    }
-}
-
-tasks.withType<org.jetbrains.dokka.gradle.DokkaTask>().configureEach {
-    dokkaSourceSets {
-        configureEach {
-            sourceLink {
-                // Unix based directory relative path to the root of the project (where you execute gradle respectively).
-                localDirectory.set(file("src"))
-
-                remoteUrl.set(
-                    URL(
-                        "https://github.com/JesseCorbett/diskord/blob/master/diskord-rest/src"
-                    )
-                )
-                remoteLineSuffix.set("#L")
             }
         }
     }
@@ -245,14 +215,14 @@ publishing {
     }
 }
 
-val jvmTest by tasks.existing(Test::class) {
+tasks.named<Test>("jvmTest") {
     useJUnitPlatform()
 
     systemProperty("com.jessecorbett.diskord.debug", project.findProperty("com.jessecorbett.diskord.debug") ?: false)
 }
 
-val signingKey: String? by project
-val signingPassword: String? by project
+val signingKey = project.findProperty("signingKey") as String?
+val signingPassword = project.findProperty("signingPassword") as String?
 
 signing {
     if (signingKey != null && signingPassword != null) {

@@ -1,9 +1,9 @@
 package com.jessecorbett.diskord.api.event
 
 import com.jessecorbett.diskord.internal.client.RestClient
+import com.jessecorbett.diskord.internal.client.auditLogReason
 import com.jessecorbett.diskord.util.DiskordInternals
 import io.ktor.client.call.body
-import io.ktor.client.request.header
 import io.ktor.client.request.setBody
 
 @OptIn(DiskordInternals::class)
@@ -45,8 +45,8 @@ public class GuildScheduledEventClient(public val guildId: String, client: RestC
         event: CreateGuildScheduledEvent,
         reason: String? = null
     ): GuildScheduledEvent =
-        POST("/guilds/$guildId/scheduled-events") {
-            if (reason != null) header("X-Audit-Log-Reason", reason)
+        POST("/guilds/$guildId/scheduled-events", omitNulls = true) {
+            auditLogReason(reason)
             setBody(event)
         }.body()
 
@@ -65,8 +65,8 @@ public class GuildScheduledEventClient(public val guildId: String, client: RestC
         event: PatchGuildScheduledEvent,
         reason: String? = null
     ): GuildScheduledEvent =
-        PATCH("/guilds/$guildId/scheduled-events/$eventId") {
-            if (reason != null) header("X-Audit-Log-Reason", reason)
+        PATCH("/guilds/$guildId/scheduled-events", "/$eventId", omitNulls = true) {
+            auditLogReason(reason)
             setBody(event)
         }.body()
 
@@ -78,7 +78,7 @@ public class GuildScheduledEventClient(public val guildId: String, client: RestC
      * @throws com.jessecorbett.diskord.api.exceptions.DiscordException
      */
     public suspend fun deleteEvent(eventId: String) {
-        DELETE("/guilds/$guildId/scheduled-events/$eventId").body<Unit>()
+        DELETE("/guilds/$guildId/scheduled-events", "/$eventId").body<Unit>()
     }
 
     /**

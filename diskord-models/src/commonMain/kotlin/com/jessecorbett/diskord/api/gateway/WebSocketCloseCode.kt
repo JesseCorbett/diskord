@@ -5,7 +5,11 @@ package com.jessecorbett.diskord.api.gateway
  *
  * @property code the close code represented.
  */
-public enum class WebSocketCloseCode(public val code: Short, public val isReconnectable: Boolean = true) {
+public enum class WebSocketCloseCode(
+    public val code: Short,
+    public val isReconnectable: Boolean = true,
+    public val invalidatesSession: Boolean = false
+) {
     /*
      * Standard Socket Codes
      * https://tools.ietf.org/html/rfc6455#section-7.4
@@ -86,11 +90,11 @@ public enum class WebSocketCloseCode(public val code: Short, public val isReconn
     /**
      * @suppress meanings documented in link.
      */
-    NOT_AUTHENTICATED(4003),
+    NOT_AUTHENTICATED(4003, isReconnectable = true, invalidatesSession = true),
     /**
      * @suppress meanings documented in link.
      */
-    AUTHENTICATION_FAILED(4004, isReconnectable = false),
+    AUTHENTICATION_FAILED(4004, isReconnectable = false, invalidatesSession = true),
     /**
      * @suppress meanings documented in link.
      */
@@ -98,7 +102,7 @@ public enum class WebSocketCloseCode(public val code: Short, public val isReconn
     /**
      * @suppress meanings documented in link.
      */
-    INVALID_SEQUENCE_NUMBER(4007),
+    INVALID_SEQUENCE_NUMBER(4007, isReconnectable = true, invalidatesSession = true),
     /**
      * @suppress meanings documented in link.
      */
@@ -106,25 +110,25 @@ public enum class WebSocketCloseCode(public val code: Short, public val isReconn
     /**
      * @suppress meanings documented in link.
      */
-    SESSION_TIMEOUT(4009),
+    SESSION_TIMEOUT(4009, isReconnectable = true, invalidatesSession = true),
     /**
      * @suppress meanings documented in link.
      */
-    INVALID_SHARD(4010, isReconnectable = false),
+    INVALID_SHARD(4010, isReconnectable = false, invalidatesSession = true),
     /**
      * @suppress meanings documented in link.
      */
-    SHARDING_REQUIRED(4011, isReconnectable = false),
+    SHARDING_REQUIRED(4011, isReconnectable = false, invalidatesSession = true),
     /**
      * @suppress meanings documented in link.
      */
-    INVALID_API_VERSION(4012, isReconnectable = false),
+    INVALID_API_VERSION(4012, isReconnectable = false, invalidatesSession = true),
     /**
      * @suppress meanings documented in link.
      */
-    INVALID_INTENTS(4013, isReconnectable = false),
+    INVALID_INTENTS(4013, isReconnectable = false, invalidatesSession = true),
     /**
      * @suppress meanings documented in link.
      */
-    DISALLOWED_INTENTS(4014, isReconnectable = false),
+    DISALLOWED_INTENTS(4014, isReconnectable = false, invalidatesSession = true),
 }

@@ -3,6 +3,8 @@ package com.jessecorbett.diskord.api.common
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.descriptors.PrimitiveKind
+import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
 import kotlinx.serialization.descriptors.SerialDescriptor
 import kotlinx.serialization.descriptors.buildClassSerialDescriptor
 import kotlinx.serialization.descriptors.element
@@ -39,7 +41,43 @@ public data class Role(
     @SerialName("mentionable") val isMentionable: Boolean,
     @SerialName("tags") val tags: RoleTags? = null,
     @SerialName("flags") val flags: Int = 0
-)
+) {
+    public val roleFlags: RoleFlags
+        get() = RoleFlags(flags)
+}
+
+public enum class RoleFlag(public val mask: Int) {
+    IN_PROMPT(1 shl 0)
+}
+
+@Serializable(with = RoleFlagsSerializer::class)
+public data class RoleFlags(val value: Int) {
+    public operator fun contains(flag: RoleFlag): Boolean = (value and flag.mask) == flag.mask
+    public operator fun contains(flags: RoleFlags): Boolean = (value and flags.value) == flags.value
+    public operator fun plus(flags: Int): RoleFlags = RoleFlags(value or flags)
+    public operator fun plus(flags: RoleFlags): RoleFlags = plus(flags.value)
+    public operator fun plus(flag: RoleFlag): RoleFlags = plus(flag.mask)
+    public operator fun plus(flags: Collection<RoleFlag>): RoleFlags =
+        RoleFlags(flags.fold(value) { acc, flag -> acc or flag.mask })
+    public operator fun minus(flags: Int): RoleFlags = RoleFlags(value and flags.inv())
+    public operator fun minus(flags: RoleFlags): RoleFlags = minus(flags.value)
+    public operator fun minus(flag: RoleFlag): RoleFlags = minus(flag.mask)
+    public operator fun minus(flags: Collection<RoleFlag>): RoleFlags =
+        RoleFlags(flags.fold(value) { acc, flag -> acc and flag.mask.inv() })
+
+    public companion object {
+        public val NONE: RoleFlags = RoleFlags(0)
+        public val ALL: RoleFlags = of(*RoleFlag.entries.toTypedArray())
+        public fun of(vararg flags: RoleFlag): RoleFlags =
+            RoleFlags(flags.fold(0) { acc, flag -> acc or flag.mask })
+    }
+}
+
+public object RoleFlagsSerializer : KSerializer<RoleFlags> {
+    override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("RoleFlags", PrimitiveKind.INT)
+    override fun deserialize(decoder: Decoder): RoleFlags = RoleFlags(decoder.decodeInt())
+    override fun serialize(encoder: Encoder, value: RoleFlags): Unit = encoder.encodeInt(value.value)
+}
 
 @Serializable(with = RoleTagsSerializer::class)
 public data class RoleTags(

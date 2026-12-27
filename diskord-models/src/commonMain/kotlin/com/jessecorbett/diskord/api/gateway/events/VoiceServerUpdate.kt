@@ -7,5 +7,5 @@ import kotlinx.serialization.Serializable
 public data class VoiceServerUpdate(
     @SerialName("token") val voiceServerToken: String,
     @SerialName("guild_id") val guildId: String,
-    @SerialName("endpoint") val voiceServerHost: String?
+    @SerialName("endpoint") val voiceServerHost: String? = null
 )

@@ -7,7 +7,7 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 public data class UpdateStatus(
-    @SerialName("since") val idleSince: Int?,
+    @SerialName("since") val idleSince: Long?,
     @SerialName("activities") val activities: List<UserStatusActivity>,
     @SerialName("status") val status: UserStatus,
     @SerialName("afk") val isAfk: Boolean

@@ -12,6 +12,7 @@ import com.jessecorbett.diskord.internal.client.RestClient
 import com.jessecorbett.diskord.util.DiskordInternals
 import io.ktor.client.call.*
 import io.ktor.client.request.*
+import io.ktor.http.encodeURLQueryComponent
 
 /**
  * A REST client for Discord Application endpoints.
@@ -33,13 +34,29 @@ public class ApplicationClient(
     public suspend fun getCurrentApplication(): Application = GET("/applications/@me").body()
 
     /**
+     * Get the bot's application object via the OAuth2 endpoint.
+     *
+     * @return The [Application].
+     */
+    public suspend fun getCurrentBotApplicationInformation(): Application =
+        GET("/oauth2/applications/@me").body()
+
+    /**
+     * Get info about the current OAuth2 authorization (requires Bearer token).
+     *
+     * @return The [AuthorizationInformation].
+     */
+    public suspend fun getCurrentAuthorizationInformation(): AuthorizationInformation =
+        GET("/oauth2/@me").body()
+
+    /**
      * Edit properties of the application associated with the requesting bot user.
      *
      * @param patch The application properties to update.
      * @return The updated [Application].
      */
     public suspend fun editCurrentApplication(patch: PatchApplication): Application =
-        PATCH("/applications/@me") { setBody(patch) }.body()
+        PATCH("/applications/@me", omitNulls = true) { setBody(patch) }.body()
 
     /**
      * Get an activity instance for this application.
@@ -67,7 +84,7 @@ public class ApplicationClient(
     public suspend fun updateRoleConnectionMetadata(
         metadata: List<ApplicationRoleConnectionMetadata>
     ): List<ApplicationRoleConnectionMetadata> =
-        PUT("/applications/$applicationId/role-connections/metadata") { setBody(metadata) }.body()
+        PUT("/applications/$applicationId/role-connections/metadata", omitNulls = true) { setBody(metadata) }.body()
 
     /**
      * Get all emojis for this application.
@@ -89,21 +106,48 @@ public class ApplicationClient(
     /**
      * Create an emoji for this application.
      *
-     * @param emoji The emoji creation parameters.
+     * @param emoji The application emoji creation parameters.
      * @return The created [Emoji].
      */
-    public suspend fun createEmoji(emoji: CreateEmoji): Emoji =
+    public suspend fun createEmoji(emoji: CreateApplicationEmoji): Emoji =
         POST("/applications/$applicationId/emojis") { setBody(emoji) }.body()
+
+    /**
+     * Create an emoji for this application.
+     *
+     * @param emoji The emoji creation parameters (roles are ignored for application emojis).
+     * @return The created [Emoji].
+     */
+    @Deprecated(
+        "Use CreateApplicationEmoji instead; application emojis do not support roles.",
+        ReplaceWith("createEmoji(CreateApplicationEmoji(emoji.name, emoji.base64imageData))")
+    )
+    public suspend fun createEmoji(emoji: CreateEmoji): Emoji =
+        createEmoji(CreateApplicationEmoji(emoji.name, emoji.base64imageData))
 
     /**
      * Update an emoji for this application.
      *
      * @param emojiId The ID of the emoji to update.
-     * @param emoji The emoji updates.
+     * @param emoji The application emoji updates.
      * @return The updated [Emoji].
      */
-    public suspend fun updateEmoji(emojiId: String, emoji: PatchEmoji): Emoji =
+    public suspend fun updateEmoji(emojiId: String, emoji: PatchApplicationEmoji): Emoji =
         PATCH("/applications/$applicationId/emojis/$emojiId") { setBody(emoji) }.body()
+
+    /**
+     * Update an emoji for this application.
+     *
+     * @param emojiId The ID of the emoji to update.
+     * @param emoji The emoji updates (roles are ignored for application emojis).
+     * @return The updated [Emoji].
+     */
+    @Deprecated(
+        "Use PatchApplicationEmoji instead; application emojis only support updating name.",
+        ReplaceWith("updateEmoji(emojiId, PatchApplicationEmoji(requireNotNull(emoji.name)))")
+    )
+    public suspend fun updateEmoji(emojiId: String, emoji: PatchEmoji): Emoji =
+        updateEmoji(emojiId, PatchApplicationEmoji(requireNotNull(emoji.name) { "Application emoji name is required" }))
 
     /**
      * Delete an emoji for this application.
@@ -126,7 +170,7 @@ public class ApplicationClient(
         providerIssuedUserId: String,
         profile: UpdateApplicationIdentityProfile
     ) {
-        PATCH("/applications/$applicationId/users/$userId/identities/$providerIssuedUserId/profile") {
+        PATCH("/applications/$applicationId/users/$userId/identities/$providerIssuedUserId/profile", omitNulls = true) {
             setBody(profile)
         }.body<Unit>()
     }
@@ -168,7 +212,7 @@ public class ApplicationClient(
         providerIssuedUserId: String,
         providerId: String? = null
     ): List<ApplicationIdentity> {
-        val query = if (providerId != null) "?provider_id=$providerId" else ""
+        val query = if (providerId != null) "?provider_id=${providerId.encodeURLQueryComponent()}" else ""
         return GET("/applications/$applicationId/application-identities/$providerType/$providerIssuedUserId", query)
             .body<ApplicationIdentitiesResponse>()
             .identities
@@ -188,7 +232,7 @@ public class ApplicationClient(
         providerIssuedUserId: String,
         providerId: String? = null
     ) {
-        POST("/users/$userId/application-identities/$applicationId/$providerType/$providerIssuedUserId/delete") {
+        POST("/users/$userId/application-identities/$applicationId/$providerType/$providerIssuedUserId/delete", omitNulls = true) {
             if (providerId != null) {
                 setBody(DeleteApplicationIdentityRequest(providerId))
             }

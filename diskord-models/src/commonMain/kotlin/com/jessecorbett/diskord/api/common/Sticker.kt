@@ -62,5 +62,5 @@ public data class StickerPack(
     @SerialName("sku_id") val skuId: String,
     @SerialName("cover_sticker_id") val coverStickerId: String? = null,
     @SerialName("description") val description: String,
-    @SerialName("banner_asset_id") val bannerAssetId: String,
+    @SerialName("banner_asset_id") val bannerAssetId: String? = null,
 )

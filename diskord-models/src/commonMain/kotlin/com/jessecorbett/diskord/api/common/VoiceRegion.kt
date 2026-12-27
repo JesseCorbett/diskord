@@ -7,7 +7,8 @@ import kotlinx.serialization.Serializable
 public data class VoiceRegion(
     @SerialName("id") val id: String,
     @SerialName("name") val name: String,
-    @SerialName("vip") val vipOnly: Boolean,
+    @Deprecated("Removed from Discord Voice Region object.")
+    @SerialName("vip") val vipOnly: Boolean = false,
     @SerialName("optimal") val optimalForCurrentUser: Boolean,
     @SerialName("deprecated") val deprecated: Boolean,
     @SerialName("custom") val customRegion: Boolean

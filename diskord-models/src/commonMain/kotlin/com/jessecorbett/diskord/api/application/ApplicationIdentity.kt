@@ -1,5 +1,7 @@
 package com.jessecorbett.diskord.api.application
 
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonContentPolymorphicSerializer
@@ -63,6 +65,7 @@ public data class PrimaryProfileData(
 /**
  * Custom game stat dynamic field.
  */
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable(with = DynamicFieldSerializer::class)
 public sealed interface DynamicField {
     public val type: Int
@@ -73,6 +76,7 @@ public sealed interface DynamicField {
         @SerialName("name") override val name: String,
         @SerialName("value") val value: String
     ) : DynamicField {
+        @EncodeDefault(EncodeDefault.Mode.ALWAYS)
         @SerialName("type") override val type: Int = 1
     }
 
@@ -81,6 +85,7 @@ public sealed interface DynamicField {
         @SerialName("name") override val name: String,
         @SerialName("value") val value: Double
     ) : DynamicField {
+        @EncodeDefault(EncodeDefault.Mode.ALWAYS)
         @SerialName("type") override val type: Int = 2
     }
 
@@ -89,6 +94,7 @@ public sealed interface DynamicField {
         @SerialName("name") override val name: String,
         @SerialName("value") val value: MediaObject
     ) : DynamicField {
+        @EncodeDefault(EncodeDefault.Mode.ALWAYS)
         @SerialName("type") override val type: Int = 3
     }
 }

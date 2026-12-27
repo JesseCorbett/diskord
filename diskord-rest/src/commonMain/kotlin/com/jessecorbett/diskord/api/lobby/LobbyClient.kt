@@ -21,7 +21,7 @@ public class LobbyClient(client: RestClient) : RestClient by client {
      * @throws com.jessecorbett.diskord.api.exceptions.DiscordException
      */
     public suspend fun createLobby(request: CreateLobby): Lobby =
-        POST("/lobbies") { setBody(request) }.body()
+        POST("/lobbies", omitNulls = true) { setBody(request) }.body()
 
     /**
      * Creates a new lobby or joins the calling user to an existing one by secret.
@@ -31,7 +31,7 @@ public class LobbyClient(client: RestClient) : RestClient by client {
      * @throws com.jessecorbett.diskord.api.exceptions.DiscordException
      */
     public suspend fun createOrJoinLobby(request: CreateOrJoinLobby): Lobby =
-        PUT("/lobbies") { setBody(request) }.body()
+        PUT("/lobbies", omitNulls = true) { setBody(request) }.body()
 
     /**
      * Returns a lobby by its ID.
@@ -52,7 +52,7 @@ public class LobbyClient(client: RestClient) : RestClient by client {
      * @throws com.jessecorbett.diskord.api.exceptions.DiscordException
      */
     public suspend fun modifyLobby(lobbyId: String, request: ModifyLobby): Lobby =
-        PATCH("/lobbies/$lobbyId") { setBody(request) }.body()
+        PATCH("/lobbies/$lobbyId", omitNulls = true) { setBody(request) }.body()
 
     /**
      * Deletes the specified lobby.
@@ -74,7 +74,7 @@ public class LobbyClient(client: RestClient) : RestClient by client {
      * @throws com.jessecorbett.diskord.api.exceptions.DiscordException
      */
     public suspend fun addMember(lobbyId: String, userId: String, request: LobbyMemberUpdate): LobbyMember =
-        PUT("/lobbies/$lobbyId/members/$userId") { setBody(request) }.body()
+        PUT("/lobbies/$lobbyId/members/$userId", omitNulls = true) { setBody(request) }.body()
 
     /**
      * Bulk updates, adds, or removes up to 25 members in a lobby.
@@ -85,7 +85,7 @@ public class LobbyClient(client: RestClient) : RestClient by client {
      * @throws com.jessecorbett.diskord.api.exceptions.DiscordException
      */
     public suspend fun bulkUpdateMembers(lobbyId: String, members: List<BulkUpdateLobbyMember>): List<LobbyMember> =
-        POST("/lobbies/$lobbyId/members/bulk") { setBody(members) }.body()
+        POST("/lobbies/$lobbyId/members/bulk", omitNulls = true) { setBody(members) }.body()
 
     /**
      * Removes a user from a lobby.
@@ -117,7 +117,16 @@ public class LobbyClient(client: RestClient) : RestClient by client {
      * @throws com.jessecorbett.diskord.api.exceptions.DiscordException
      */
     public suspend fun linkChannel(lobbyId: String, channelId: String? = null): Lobby =
-        PATCH("/lobbies/$lobbyId/channel-linking") { setBody(LinkChannelToLobby(channelId)) }.body()
+        PATCH("/lobbies/$lobbyId/channel-linking", omitNulls = true) { setBody(LinkChannelToLobby(channelId)) }.body()
+
+    /**
+     * Unlinks any currently linked channel from a lobby.
+     *
+     * @param lobbyId The lobby ID.
+     * @return The updated [Lobby].
+     * @throws com.jessecorbett.diskord.api.exceptions.DiscordException
+     */
+    public suspend fun unlinkChannel(lobbyId: String): Lobby = linkChannel(lobbyId, null)
 
     /**
      * Sends a message to a lobby.
@@ -128,7 +137,7 @@ public class LobbyClient(client: RestClient) : RestClient by client {
      * @throws com.jessecorbett.diskord.api.exceptions.DiscordException
      */
     public suspend fun sendMessage(lobbyId: String, message: SendLobbyMessage): LobbyMessage =
-        POST("/lobbies/$lobbyId/messages") { setBody(message) }.body()
+        POST("/lobbies/$lobbyId/messages", omitNulls = true) { setBody(message) }.body()
 
     /**
      * Returns the most recent messages in a lobby.

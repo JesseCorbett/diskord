@@ -19,14 +19,18 @@ public class AutoGateway(
     private val intents: GatewayIntents = GatewayIntents.NON_PRIVILEGED,
     restClient: RestClient,
     private val eventDispatcher: EventDispatcher,
-    sessionDispatcher: CoroutineDispatcher = Dispatchers.Default
+    private val sessionDispatcher: CoroutineDispatcher = Dispatchers.Default
 ) {
+
+    private companion object {
+        private const val SHARD_BUCKET_DELAY_MS = 5_000L
+    }
 
     private val logger = KotlinLogging.logger {}
     private val globalClient = GlobalClient(restClient)
     private var sessions: List<GatewaySession> = emptyList()
-
-    private val sessionScope = CoroutineScope(sessionDispatcher)
+    private var sessionJobs: List<Job> = emptyList()
+    private var sessionScope: CoroutineScope? = null
 
     /**
      * Whether this gateway has at least one active session.
@@ -34,7 +38,8 @@ public class AutoGateway(
     public val isRunning: Boolean get() = sessions.isNotEmpty() && sessions.any { it.running }
 
     /**
-     * Starts the gateway sessions if they aren't already running
+     * Starts the gateway sessions if they aren't already running, staggering shard startup
+     * into buckets respecting Discord's `session_start_limit.max_concurrency`.
      */
     public suspend fun start(): AutoGateway {
         if (sessions.isNotEmpty()) {
@@ -42,58 +47,98 @@ public class AutoGateway(
             return this
         }
         val botUrl = globalClient.getBotGateway()
-        if (botUrl.shards > 1) {
-            for (i in 0 until botUrl.shards) {
-                sessions = sessions + createSession(botUrl, botUrl.shards, i)
+        val totalShards = botUrl.shards.coerceAtLeast(1)
+        val maxConcurrency = botUrl.sessionStartLimit.maxConcurrency.coerceAtLeast(1)
+        if (botUrl.sessionStartLimit.remainingSessions < totalShards) {
+            logger.warn {
+                "Starting $totalShards shard(s), but only ${botUrl.sessionStartLimit.remainingSessions} " +
+                    "session starts remain (resets in ${botUrl.sessionStartLimit.sessionLimitResetsIn}ms)"
             }
-        } else {
-            sessions = listOf(createSession(botUrl, 0, 0))
         }
 
-        logger.debug { "Now tracking ${sessions.size} sessions" }
+        val scope = CoroutineScope(SupervisorJob() + sessionDispatcher)
+        sessionScope = scope
+
+        val createdSessions = mutableListOf<GatewaySession>()
+        val createdJobs = mutableListOf<Job>()
+        val shardBuckets = (0 until totalShards).chunked(maxConcurrency)
+
+        shardBuckets.forEachIndexed { bucketIndex, bucket ->
+            for (shard in bucket) {
+                val (session, job) = createSession(scope, botUrl, totalShards, shard)
+                createdSessions += session
+                createdJobs += job
+            }
+            if (bucketIndex < shardBuckets.lastIndex) {
+                logger.debug {
+                    "Started shard bucket ${bucketIndex + 1} of ${shardBuckets.size}; " +
+                        "waiting ${SHARD_BUCKET_DELAY_MS}ms before next bucket"
+                }
+                delay(SHARD_BUCKET_DELAY_MS)
+            }
+        }
+
+        sessions = createdSessions
+        sessionJobs = createdJobs
+
+        logger.debug { "Now tracking ${sessions.size} session(s)" }
 
         return this
     }
 
     /**
-     * Blocks the current process in case your program is only the bot
+     * Suspends until all gateway sessions have stopped.
      */
     public suspend fun block() {
-        do {
-            delay(100) // If we could find a way to make Gateway a session or similar this would be better I think
-        } while (isRunning)
+        sessionJobs.joinAll()
     }
 
     /**
-     * Closes all the gateway sessions
+     * Closes all the gateway sessions and cancels the internal coroutine scope.
      */
     public suspend fun stop() {
-        logger.debug { "Tracking ${sessions.size} sessions to close" }
+        logger.debug { "Tracking ${sessions.size} session(s) to close" }
         if (sessions.isEmpty()) {
             logger.warn { "Attempted to stop an AutoGateway that was not running" }
             return
         }
-        sessions.forEach { it.closeSession() }
+        val currentSessions = sessions
+        val currentScope = sessionScope
         sessions = emptyList()
+        sessionJobs = emptyList()
+        sessionScope = null
+
+        currentSessions.forEach { it.closeSession() }
+        currentScope?.cancel()
     }
 
     /**
-     * Sets a status message on all gateway sessions
+     * Sets a status message on all gateway sessions.
+     *
+     * @param status The user status to set to.
+     * @param isAfk If the user is AFK.
+     * @param idleTime Unix time (in milliseconds) of when the client went idle, or null if not idle.
+     * @param activity The activity, if any, that the user is performing.
      */
     public suspend fun setStatus(
         status: UserStatus,
         isAfk: Boolean = false,
-        idleTime: Int? = null,
+        idleTime: Long? = null,
         activity: UserStatusActivity? = null
     ) {
         sessions.forEach { it.setStatus(status, isAfk, idleTime, activity) }
     }
 
-    private suspend fun createSession(url: GatewayBotUrl, shards: Int, shard: Int): GatewaySession {
-        logger.debug { "Creating new session ${shard + 1} of ${shards + 1}" }
+    private fun createSession(
+        scope: CoroutineScope,
+        url: GatewayBotUrl,
+        shards: Int,
+        shard: Int
+    ): Pair<GatewaySession, Job> {
+        logger.debug { "Creating new session ${shard + 1} of $shards" }
 
-        return GatewaySession(token, url, intents, shards, shard, eventDispatcher).also {
-            sessionScope.launch { it.startSession() }
-        }
+        val session = GatewaySession(token, url, intents, shards, shard, eventDispatcher)
+        val job = scope.launch { session.startSession() }
+        return session to job
     }
 }

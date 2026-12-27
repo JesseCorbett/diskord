@@ -21,7 +21,7 @@ import kotlinx.serialization.json.JsonElement
 @Serializable
 public data class GatewayMessage(
     @SerialName("op") val opCode: OpCode,
-    @SerialName("d") val dataPayload: JsonElement?,
+    @SerialName("d") val dataPayload: JsonElement? = null,
     @SerialName("s") val sequenceNumber: Int? = null,
     @SerialName("t") val event: String? = null // Not using DiscordEvent because there are undocumented events
 )
@@ -52,7 +52,7 @@ public enum class OpCode(public val code: Int) {
     IDENTIFY(2),
 
     /**
-     * Received when a user presence or status update has occurred.
+     * Sent by client to update the client's presence or status.
      */
     STATUS_UPDATE(3),
 
@@ -109,7 +109,7 @@ public object OpCodeSerializer : KSerializer<OpCode> {
 
     override fun deserialize(decoder: Decoder): OpCode {
         val code = decoder.decodeInt()
-        return OpCode.values().find { it.code == code } ?: OpCode.UNKNOWN
+        return OpCode.entries.find { it.code == code } ?: OpCode.UNKNOWN
     }
 }
 

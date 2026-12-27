@@ -1,14 +1,14 @@
 [versions]
-dokka = "2.2.0"
-kotlin = "2.4.20"
+dokka = "2.3.1"
+kotlin = "2.5.0"
 kotlinx-coroutines = "1.11.0"
-kotlinx-serialization = "1.11.0"
-kotlinx-datetime = "0.8.0"
-kotlinx-io = "0.9.1"
-ktor = "3.6.0"
-kotlinLogging = "8.0.4"
-slf4j = "2.0.18"
-gradle-plugin-versions = "0.64.0"
+kotlinx-serialization = "1.13.0"
+kotlinx-datetime = "0.9.1"
+kotlinx-io = "0.9.3"
+ktor = "3.6.3"
+kotlinLogging = "8.0.7"
+slf4j = "2.0.20"
+gradle-plugin-versions = "0.67.0"
 
 [libraries]
 # Note: Versions for kotlin-* dependencies are provided by the Kotlin Gradle plugin.

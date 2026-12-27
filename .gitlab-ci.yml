@@ -1,4 +1,4 @@
-image: gradle:8.9-jdk8
+image: gradle:9.9.4-jdk25
 
 variables:
   GRADLE_OPTS: -Dorg.gradle.internal.launcher.welcomeMessageEnabled=false
@@ -24,7 +24,7 @@ test:
 pages:
   stage: build
   script:
-    - gradle dokkaHtmlMultiModule
+    - gradle dokkaGeneratePublicationHtml
   artifacts:
     paths:
       - public/

@@ -2,11 +2,10 @@ package com.jessecorbett.diskord.api.gateway
 
 import com.jessecorbett.diskord.api.common.Message
 import com.jessecorbett.diskord.api.gateway.events.DiscordEvent
-import com.jessecorbett.diskord.api.gateway.events.Ready
+import com.jessecorbett.diskord.api.gateway.events.GuildScheduledEventUserEvent
+import com.jessecorbett.diskord.api.gateway.events.RateLimited
+import com.jessecorbett.diskord.api.gateway.model.OpCode
 import com.jessecorbett.diskord.util.defaultJson
-import kotlinx.coroutines.CoroutineExceptionHandler
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonElement
 import kotlin.test.Test
@@ -103,10 +102,8 @@ class EventDispatcherTest {
     }
 
     @Test
-    fun testListenerExceptionIsolation() = runTest {
-        val handler = CoroutineExceptionHandler { _, _ -> /* Suppress for test */ }
-        val scope = CoroutineScope(SupervisorJob() + handler)
-        val dispatcher = EventDispatcher.build(scope)
+    fun testListenerExceptionIsolationWithoutSupervisorJob() = runTest {
+        val dispatcher = EventDispatcher.build(this)
         var secondListenerRan = false
 
         dispatcher.onMessageCreate {
@@ -120,5 +117,38 @@ class EventDispatcherTest {
         dispatcher.handleEvent(DiscordEvent.MESSAGE_CREATE, jsonElement)
 
         assertEquals(true, secondListenerRan)
+    }
+
+    @Test
+    fun testRateLimitedAndGuildScheduledEventUserEventsDispatch() = runTest {
+        val dispatcher = EventDispatcher.build(this)
+        var rateLimited: RateLimited? = null
+        var userAdd: GuildScheduledEventUserEvent? = null
+        var userRemove: GuildScheduledEventUserEvent? = null
+
+        dispatcher.onRateLimited { rateLimited = it }
+        dispatcher.onGuildScheduledEventUserAdd { userAdd = it }
+        dispatcher.onGuildScheduledEventUserRemove { userRemove = it }
+
+        dispatcher.handleEvent(
+            DiscordEvent.RATE_LIMITED,
+            defaultJson.parseToJsonElement("""{"opcode":8,"retry_after":3.5,"meta":{"guild_id":"g1","nonce":"n1"}}""")
+        )
+        dispatcher.handleEvent(
+            DiscordEvent.GUILD_SCHEDULED_EVENT_USER_ADD,
+            defaultJson.parseToJsonElement("""{"guild_scheduled_event_id":"e1","user_id":"u1","guild_id":"g1"}""")
+        )
+        dispatcher.handleEvent(
+            DiscordEvent.GUILD_SCHEDULED_EVENT_USER_REMOVE,
+            defaultJson.parseToJsonElement("""{"guild_scheduled_event_id":"e1","user_id":"u2","guild_id":"g1"}""")
+        )
+
+        assertEquals(OpCode.REQUEST_GUILD_MEMBERS, rateLimited?.opcode)
+        assertEquals(3.5, rateLimited?.retryAfter)
+        assertEquals("g1", rateLimited?.guildId)
+        assertEquals("n1", rateLimited?.nonce)
+
+        assertEquals(GuildScheduledEventUserEvent("e1", "u1", "g1"), userAdd)
+        assertEquals(GuildScheduledEventUserEvent("e1", "u2", "g1"), userRemove)
     }
 }

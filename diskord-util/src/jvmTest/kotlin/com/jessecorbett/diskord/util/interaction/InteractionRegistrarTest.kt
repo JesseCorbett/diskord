@@ -49,7 +49,7 @@ class InteractionRegistrarTest {
                         name = "ping",
                         description = "Ping command",
                         applicationId = appId,
-                        version = 1L
+                        version = "1"
                     )
                     respond(
                         content = commandJson(created),
@@ -84,7 +84,7 @@ class InteractionRegistrarTest {
             name = "ping",
             description = "Ping command",
             applicationId = appId,
-            version = 1L
+            version = "1"
         )
 
         val capturedMethods = mutableListOf<HttpMethod>()
@@ -126,7 +126,7 @@ class InteractionRegistrarTest {
             name = "ping",
             description = "Old description",
             applicationId = appId,
-            version = 1L
+            version = "1"
         )
 
         val capturedMethods = mutableListOf<HttpMethod>()
@@ -176,14 +176,14 @@ class InteractionRegistrarTest {
             name = "ping",
             description = "Ping command",
             applicationId = appId,
-            version = 1L
+            version = "1"
         )
         val stale = Command(
             id = "cmd-2",
             name = "old-command",
             description = "Should be deleted",
             applicationId = appId,
-            version = 1L
+            version = "1"
         )
 
         val capturedPaths = mutableListOf<String>()
@@ -228,14 +228,14 @@ class InteractionRegistrarTest {
             name = "ping",
             description = "Ping command",
             applicationId = appId,
-            version = 1L
+            version = "1"
         )
         val stale = Command(
             id = "cmd-2",
             name = "old-command",
             description = "Should NOT be deleted",
             applicationId = appId,
-            version = 1L
+            version = "1"
         )
 
         val engine = MockEngine { request ->
@@ -270,7 +270,7 @@ class InteractionRegistrarTest {
             name = "old-cmd",
             description = "Stale command",
             applicationId = appId,
-            version = 1L
+            version = "1"
         )
 
         val engine = MockEngine { request ->

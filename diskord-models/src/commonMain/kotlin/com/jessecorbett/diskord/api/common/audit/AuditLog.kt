@@ -29,19 +29,20 @@ public data class PartialGuildIntegration(
     @SerialName("id") val id: String,
     @SerialName("name") val name: String,
     @SerialName("type") val type: String,
-    @SerialName("account") val account: IntegrationAccount
+    @SerialName("account") val account: IntegrationAccount,
+    @SerialName("application_id") val applicationId: String? = null
 )
 
-@Serializable
+@Serializable(with = OverwrittenEntityTypeSerializer::class)
 public enum class OverwrittenEntityType(public override val code: Int): CodeEnum {
     UNKNOWN(-1),
     MEMBER(1),
     ROLE(0)
 }
 
-public class OverwrittenEntityTypeSerializer : CodeEnumSerializer<OverwrittenEntityType>(OverwrittenEntityType.UNKNOWN, OverwrittenEntityType.values())
+public class OverwrittenEntityTypeSerializer : CodeEnumSerializer<OverwrittenEntityType>(OverwrittenEntityType.UNKNOWN, OverwrittenEntityType.entries.toTypedArray())
 
-@Serializable
+@Serializable(with = AuditLogActionTypeSerializer::class)
 public enum class AuditLogActionType(public override val code: Int) : CodeEnum {
     UNKNOWN(-1),
     GUILD_UPDATE(1),
@@ -51,6 +52,7 @@ public enum class AuditLogActionType(public override val code: Int) : CodeEnum {
     CHANNEL_OVERWRITE_CREATE(13),
     CHANNEL_OVERWRITE_UPDATE(14),
     CHANNEL_OVERWRITE_DELETE(15),
+    CHANNEL_POSITION_UPDATE(16),
     MEMBER_KICK(20),
     MEMBER_PRUNE(21),
     MEMBER_BAN_ADD(22),
@@ -63,6 +65,7 @@ public enum class AuditLogActionType(public override val code: Int) : CodeEnum {
     ROLE_CREATE(30),
     ROLE_UPDATE(31),
     ROLE_DELETE(32),
+    ROLE_POSITION_UPDATE(33),
     INVITE_CREATE(40),
     INVITE_UPDATE(41),
     INVITE_DELETE(42),

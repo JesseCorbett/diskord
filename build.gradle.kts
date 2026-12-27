@@ -10,7 +10,7 @@ plugins {
     alias(libs.plugins.dokka)
 }
 
-val diskordVersion: String by project
+val diskordVersion = project.property("diskordVersion") as String
 
 group = "com.jessecorbett"
 version = diskordVersion
@@ -22,11 +22,25 @@ allprojects {
 
     tasks.withType<KotlinCompile> {
         compilerOptions {
-            jvmTarget = JvmTarget.JVM_1_8
+            jvmTarget = JvmTarget.JVM_25
         }
+    }
+
+    tasks.matching { it.name.startsWith("dokka") }.configureEach {
+        enabled = false
     }
 }
 
-tasks.dokkaHtmlMultiModule.configure {
-    outputDirectory.set(rootDir.resolve("public"))
+dependencies {
+    dokka(project(":diskord-models"))
+    dokka(project(":diskord-rest"))
+    dokka(project(":diskord-gateway"))
+    dokka(project(":diskord-util"))
+    dokka(project(":diskord-bot"))
+}
+
+dokka {
+    dokkaPublications.html {
+        outputDirectory.set(rootDir.resolve("public"))
+    }
 }

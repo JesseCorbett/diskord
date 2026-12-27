@@ -1,4 +1,4 @@
-import java.net.URL
+import java.net.URI
 
 plugins {
     `maven-publish`
@@ -12,25 +12,20 @@ plugins {
 group = rootProject.group
 version = rootProject.version
 
-val javadocJar by tasks.creating(Jar::class) {
+val javadocJar = tasks.register<Jar>("javadocJar") {
     group = "build"
-    dependsOn(tasks.dokkaHtml)
+    dependsOn(tasks.named("dokkaGeneratePublicationHtml"))
     archiveBaseName.set("${project.name}-jvm")
     archiveClassifier.set("javadoc")
-    from("${layout.buildDirectory}/dokka/html")
+    from(dokka.dokkaPublications.html.map { it.outputDirectory })
 }
 
-tasks {
-    dokkaHtmlPartial {
-        dokkaSourceSets {
-            configureEach {
-                sourceLink {
-                    localDirectory.set(file("src/commonMain/kotlin"))
-                    remoteUrl.set(URL(
-                        "https://github.com/JesseCorbett/diskord/blob/master/diskord-bot/src/commonMain/kotlin/"))
-                    remoteLineSuffix.set("#L")
-                }
-            }
+dokka {
+    dokkaSourceSets.configureEach {
+        sourceLink {
+            localDirectory.set(file("src/commonMain/kotlin"))
+            remoteUrl.set(URI("https://github.com/JesseCorbett/diskord/blob/master/diskord-bot/src/commonMain/kotlin/"))
+            remoteLineSuffix.set("#L")
         }
     }
 }
@@ -44,7 +39,7 @@ kotlin {
         }
     }
 
-    js(IR) {
+    js {
         nodejs()
 
         mavenPublication {
@@ -52,7 +47,7 @@ kotlin {
         }
     }
 
-    macosX64("mac") {
+    macosArm64("mac") {
 
     }
 
@@ -69,6 +64,8 @@ kotlin {
     sourceSets {
         all {
             languageSettings.optIn("kotlin.RequiresOptIn")
+            languageSettings.optIn("kotlinx.serialization.ExperimentalSerializationApi")
+            languageSettings.optIn("com.jessecorbett.diskord.util.DiskordInternals")
         }
 
         commonMain {
@@ -78,14 +75,28 @@ kotlin {
                 api(libs.logging.kotlinLogging)
             }
         }
+        commonTest {
+            dependencies {
+                implementation(libs.kotlin.test.common)
+                implementation(libs.kotlin.test.annotations.common)
+            }
+        }
 
-        val jvmMain by getting {
+        getByName("jvmMain") {
             jvmToolchain {
-                languageVersion.set(JavaLanguageVersion.of(21))
+                languageVersion.set(JavaLanguageVersion.of(25))
             }
             dependencies {
                 implementation(libs.logging.slf4j.api)
                 implementation(libs.logging.slf4j.simple)
+            }
+        }
+        getByName("jvmTest") {
+            jvmToolchain(25)
+            dependencies {
+                implementation(libs.kotlin.test.junit5)
+                implementation(libs.kotlinx.coroutines.test)
+                implementation(libs.ktor.client.mock.jvm)
             }
         }
     }
@@ -159,8 +170,8 @@ publishing {
     }
 }
 
-val signingKey: String? by rootProject
-val signingPassword: String? by rootProject
+val signingKey = rootProject.findProperty("signingKey") as String?
+val signingPassword = rootProject.findProperty("signingPassword") as String?
 
 signing {
     if (signingKey != null && signingPassword != null) {
@@ -173,4 +184,8 @@ tasks {
     withType<PublishToMavenRepository>().configureEach {
         dependsOn("signJvmPublication", "signJsPublication")
     }
+}
+
+tasks.named<Test>("jvmTest") {
+    useJUnitPlatform()
 }

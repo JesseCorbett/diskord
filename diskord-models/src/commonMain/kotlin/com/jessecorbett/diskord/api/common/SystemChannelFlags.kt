@@ -22,7 +22,22 @@ public enum class SystemChannelFlag(internal val mask: Int) {
     /**
      * Suppress server setup tips.
      */
-    SUPPRESS_GUILD_REMINDER_NOTIFICATIONS(0x00000004),
+    SUPPRESS_GUILD_REMINDER_NOTIFICATIONS(1 shl 2),
+
+    /**
+     * Hide member join sticker reply buttons.
+     */
+    SUPPRESS_JOIN_NOTIFICATION_REPLIES(1 shl 3),
+
+    /**
+     * Suppress role subscription purchase and renewal notifications.
+     */
+    SUPPRESS_ROLE_SUBSCRIPTION_PURCHASE_NOTIFICATIONS(1 shl 4),
+
+    /**
+     * Hide role subscription sticker reply buttons.
+     */
+    SUPPRESS_ROLE_SUBSCRIPTION_PURCHASE_NOTIFICATION_REPLIES(1 shl 5);
 }
 
 /**
@@ -50,7 +65,8 @@ public data class SystemChannelFlags(val value: Int) {
 
     public operator fun plus(flags: SystemChannelFlags): SystemChannelFlags = plus(flags.value)
 
-    public operator fun plus(flags: Collection<SystemChannelFlag>): Unit = flags.forEach { plus(it.mask) }
+    public operator fun plus(flags: Collection<SystemChannelFlag>): SystemChannelFlags =
+        SystemChannelFlags(flags.fold(value) { acc, flag -> acc or flag.mask })
 
     public operator fun plus(flag: SystemChannelFlag): SystemChannelFlags = plus(flag.mask)
 
@@ -58,19 +74,20 @@ public data class SystemChannelFlags(val value: Int) {
 
     public operator fun minus(flags: SystemChannelFlags): SystemChannelFlags = minus(flags.value)
 
-    public operator fun minus(flags: Collection<SystemChannelFlag>): Unit = flags.forEach { minus(it.mask) }
+    public operator fun minus(flags: Collection<SystemChannelFlag>): SystemChannelFlags =
+        SystemChannelFlags(flags.fold(value) { acc, flag -> acc and flag.mask.inv() })
 
     public operator fun minus(flag: SystemChannelFlag): SystemChannelFlags = minus(flag.mask)
 
-    override fun toString(): String = "SystemChannelFlags($value) --> ${SystemChannelFlag.values().filter { it in value }.joinToString()}"
+    override fun toString(): String = "SystemChannelFlags($value) --> ${SystemChannelFlag.entries.filter { it in value }.joinToString()}"
 
     public companion object {
-        public val ALL: SystemChannelFlags = of(*SystemChannelFlag.values())
+        public val ALL: SystemChannelFlags = of(*SystemChannelFlag.entries.toTypedArray())
 
         public val NONE: SystemChannelFlags = SystemChannelFlags(0)
 
         public fun of(vararg flags: SystemChannelFlag): SystemChannelFlags {
-            return SystemChannelFlags(flags.map { flag -> flag.mask }.reduce { left, right -> left or right })
+            return SystemChannelFlags(flags.fold(0) { acc, flag -> acc or flag.mask })
         }
 
         private operator fun Int.contains(flag: SystemChannelFlag) = this and flag.mask == flag.mask
@@ -78,7 +95,7 @@ public data class SystemChannelFlags(val value: Int) {
 }
 
 public object SystemChannelFlagsSerializer : KSerializer<SystemChannelFlags> {
-    override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("UserFlags", PrimitiveKind.INT)
+    override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("SystemChannelFlags", PrimitiveKind.INT)
 
     override fun deserialize(decoder: Decoder): SystemChannelFlags = SystemChannelFlags(decoder.decodeInt())
 

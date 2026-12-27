@@ -6,6 +6,7 @@ import com.jessecorbett.diskord.api.common.GuildMember
 import com.jessecorbett.diskord.api.common.User
 import com.jessecorbett.diskord.api.common.UserConnection
 import com.jessecorbett.diskord.api.global.CreateDM
+import com.jessecorbett.diskord.api.global.CreateGroupDM
 import com.jessecorbett.diskord.api.global.ModifyUser
 import com.jessecorbett.diskord.api.global.PartialGuild
 import com.jessecorbett.diskord.internal.client.RestClient
@@ -50,7 +51,8 @@ public class UserClient(public val userId: String = "@me", client: RestClient) :
      * @param user The profile update.
      * @return The updated [User].
      */
-    public suspend fun modifyCurrentUser(user: ModifyUser): User = PATCH("/users/@me") { setBody(user) }.body()
+    public suspend fun modifyCurrentUser(user: ModifyUser): User =
+        PATCH("/users/@me", omitNulls = true) { setBody(user) }.body()
 
     /**
      * Get the current user's guilds.
@@ -59,21 +61,24 @@ public class UserClient(public val userId: String = "@me", client: RestClient) :
      * @param after Get guilds after this guild ID.
      * @param limit Max number of guilds to return (1-200).
      * @param withCounts Whether to include approximate member counts.
+     * @param shard Only return guilds in this shard (0 to max_concurrency - 1; required for large bot sharding).
      * @return List of [PartialGuild] objects.
      */
     public suspend fun getCurrentUserGuilds(
         before: String? = null,
         after: String? = null,
         limit: Int? = null,
-        withCounts: Boolean = false
+        withCounts: Boolean = false,
+        shard: Int? = null
     ): List<PartialGuild> {
         val params = mutableListOf<String>()
         if (before != null) params += "before=$before"
         if (after != null) params += "after=$after"
         if (limit != null) params += "limit=$limit"
+        if (shard != null) params += "shard=$shard"
         if (withCounts) params += "with_counts=true"
         val query = if (params.isNotEmpty()) "?" + params.joinToString("&") else ""
-        return GET("/users/@me/guilds$query").body()
+        return GET("/users/@me/guilds", query).body()
     }
 
     /**
@@ -104,6 +109,16 @@ public class UserClient(public val userId: String = "@me", client: RestClient) :
         POST("/users/@me/channels") { setBody(CreateDM(recipientId)) }.body()
 
     /**
+     * Create a group DM channel with multiple users.
+     *
+     * @param request The group DM creation parameters.
+     * @return The created [Channel].
+     */
+    @Deprecated("Intended for the deprecated GameBridge SDK.")
+    public suspend fun createGroupDM(request: CreateGroupDM): Channel =
+        POST("/users/@me/channels") { setBody(request) }.body()
+
+    /**
      * Get the current user's connections.
      *
      * @return List of [UserConnection] objects.
@@ -111,16 +126,16 @@ public class UserClient(public val userId: String = "@me", client: RestClient) :
     public suspend fun getUserConnections(): List<UserConnection> = GET("/users/@me/connections").body()
 
     /**
-     * Get the application role connection for this user and application.
+     * Get the current user's application role connection for an application.
      *
      * @param applicationId The application ID.
      * @return The [ApplicationRoleConnection].
      */
     public suspend fun getApplicationRoleConnection(applicationId: String): ApplicationRoleConnection =
-        GET("/users/$userId/applications/$applicationId/role-connection").body()
+        GET("/users/@me/applications/$applicationId/role-connection").body()
 
     /**
-     * Update the application role connection for this user and application.
+     * Update the current user's application role connection for an application.
      *
      * @param applicationId The application ID.
      * @param roleConnection The updated role connection.
@@ -130,14 +145,14 @@ public class UserClient(public val userId: String = "@me", client: RestClient) :
         applicationId: String,
         roleConnection: ApplicationRoleConnection
     ): ApplicationRoleConnection =
-        PUT("/users/$userId/applications/$applicationId/role-connection") { setBody(roleConnection) }.body()
+        PUT("/users/@me/applications/$applicationId/role-connection", omitNulls = true) { setBody(roleConnection) }.body()
 
     /**
-     * Delete the application role connection for this user and application.
+     * Delete the current user's application role connection for an application.
      *
      * @param applicationId The application ID.
      */
     public suspend fun deleteApplicationRoleConnection(applicationId: String) {
-        DELETE("/users/$userId/applications/$applicationId/role-connection").body<Unit>()
+        DELETE("/users/@me/applications/$applicationId/role-connection").body<Unit>()
     }
 }

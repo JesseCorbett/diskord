@@ -37,7 +37,7 @@ class CommandComparisonTest {
         nsfw = false,
         integrationTypes = setOf(CommandIntegrationType.GUILD),
         contexts = setOf(InteractionContextType.GUILD),
-        version = 1L
+        version = "1"
     )
 
     private val matchingCreateCommand = CreateCommand(
@@ -139,7 +139,7 @@ class CommandComparisonTest {
             applicationId = "app-123",
             name = "View User",
             description = "",
-            version = 1L
+            version = "1"
         )
         val userCreate = CreateCommand(
             name = "View User",

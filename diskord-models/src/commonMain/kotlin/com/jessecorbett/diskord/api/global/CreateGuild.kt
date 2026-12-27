@@ -6,6 +6,7 @@ import com.jessecorbett.diskord.api.guild.CreateGuildRole
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
+@Deprecated("Discord removed the Create Guild endpoint from API v10.")
 @Serializable
 public data class CreateGuild(
     @SerialName("name") val name: String,

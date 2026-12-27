@@ -4,11 +4,20 @@ import com.jessecorbett.diskord.api.common.Emoji
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.descriptors.PrimitiveKind
 import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
 import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.descriptors.buildClassSerialDescriptor
+import kotlinx.serialization.descriptors.element
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
+import kotlinx.serialization.json.JsonDecoder
+import kotlinx.serialization.json.JsonEncoder
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
 
 @Serializable
 public data class UserStatusActivity(
@@ -32,11 +41,48 @@ public data class UserStatusActivity(
     @SerialName("status_display_type") val statusDisplayType: Int? = null
 )
 
-@Serializable
+@Serializable(with = ActivityButtonSerializer::class)
 public data class ActivityButton(
     @SerialName("label") val label: String,
-    @SerialName("url") val url: String
+    @SerialName("url") val url: String? = null
 )
+
+public object ActivityButtonSerializer : KSerializer<ActivityButton> {
+    override val descriptor: SerialDescriptor = buildClassSerialDescriptor("ActivityButton") {
+        element<String>("label")
+        element<String?>("url", isOptional = true)
+    }
+
+    override fun deserialize(decoder: Decoder): ActivityButton {
+        val jsonDecoder = decoder as? JsonDecoder
+            ?: throw SerializationException("ActivityButton can only be deserialized from JSON")
+        return when (val element = jsonDecoder.decodeJsonElement()) {
+            is JsonPrimitive -> ActivityButton(label = element.content, url = null)
+            is JsonObject -> ActivityButton(
+                label = element["label"]?.jsonPrimitive?.content ?: "",
+                url = element["url"]?.jsonPrimitive?.contentOrNull
+            )
+            else -> throw SerializationException("Unexpected JSON element for ActivityButton: $element")
+        }
+    }
+
+    override fun serialize(encoder: Encoder, value: ActivityButton) {
+        val jsonEncoder = encoder as? JsonEncoder
+            ?: throw SerializationException("ActivityButton can only be serialized to JSON")
+        if (value.url != null) {
+            jsonEncoder.encodeJsonElement(
+                JsonObject(
+                    mapOf(
+                        "label" to JsonPrimitive(value.label),
+                        "url" to JsonPrimitive(value.url)
+                    )
+                )
+            )
+        } else {
+            jsonEncoder.encodeJsonElement(JsonPrimitive(value.label))
+        }
+    }
+}
 
 @Serializable
 public data class Timestamps(
@@ -54,8 +100,11 @@ public data class ActivityParty(
 public data class Assets(
     @SerialName("large_image") val largeImage: String? = null,
     @SerialName("large_text") val largeImageText: String? = null,
+    @SerialName("large_url") val largeUrl: String? = null,
     @SerialName("small_image") val smallImage: String? = null,
-    @SerialName("small_text") val smallImageText: String? = null
+    @SerialName("small_text") val smallImageText: String? = null,
+    @SerialName("small_url") val smallUrl: String? = null,
+    @SerialName("invite_cover_image") val inviteCoverImage: String? = null
 )
 
 @Serializable
@@ -87,4 +136,22 @@ public object ActivityTypeSerializer : KSerializer<ActivityType> {
     override fun serialize(encoder: Encoder, value: ActivityType) {
         encoder.encodeInt(value.code)
     }
+}
+
+public enum class StatusDisplayType(public val code: Int) {
+    NAME(0),
+    STATE(1),
+    DETAILS(2)
+}
+
+public enum class ActivityFlag(public val mask: Int) {
+    INSTANCE(1 shl 0),
+    JOIN(1 shl 1),
+    SPECTATE(1 shl 2),
+    JOIN_REQUEST(1 shl 3),
+    SYNC(1 shl 4),
+    PLAY(1 shl 5),
+    PARTY_PRIVACY_FRIENDS(1 shl 6),
+    PARTY_PRIVACY_VOICE_CHANNEL(1 shl 7),
+    EMBEDDED(1 shl 8)
 }

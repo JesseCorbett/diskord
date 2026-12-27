@@ -5,6 +5,7 @@ import com.jessecorbett.diskord.util.DiskordInternals
 import io.ktor.client.call.body
 import io.ktor.client.request.header
 import io.ktor.client.request.setBody
+import io.ktor.http.encodeURLParameter
 
 @OptIn(DiskordInternals::class)
 public class AutoModerationClient(public val guildId: String, client: RestClient) : RestClient by client {
@@ -39,8 +40,8 @@ public class AutoModerationClient(public val guildId: String, client: RestClient
      * @throws com.jessecorbett.diskord.api.exceptions.DiscordException
      */
     public suspend fun createRule(rule: CreateAutoModerationRule, reason: String? = null): AutoModerationRule =
-        POST("/guilds/$guildId/auto-moderation/rules") {
-            if (reason != null) header("X-Audit-Log-Reason", reason)
+        POST("/guilds/$guildId/auto-moderation/rules", omitNulls = true) {
+            if (reason != null) header("X-Audit-Log-Reason", reason.encodeURLParameter(spaceToPlus = false))
             setBody(rule)
         }.body()
 
@@ -59,8 +60,8 @@ public class AutoModerationClient(public val guildId: String, client: RestClient
         rule: PatchAutoModerationRule,
         reason: String? = null
     ): AutoModerationRule =
-        PATCH("/guilds/$guildId/auto-moderation/rules/$ruleId") {
-            if (reason != null) header("X-Audit-Log-Reason", reason)
+        PATCH("/guilds/$guildId/auto-moderation/rules/$ruleId", omitNulls = true) {
+            if (reason != null) header("X-Audit-Log-Reason", reason.encodeURLParameter(spaceToPlus = false))
             setBody(rule)
         }.body()
 
@@ -74,7 +75,7 @@ public class AutoModerationClient(public val guildId: String, client: RestClient
      */
     public suspend fun deleteRule(ruleId: String, reason: String? = null) {
         DELETE("/guilds/$guildId/auto-moderation/rules/$ruleId") {
-            if (reason != null) header("X-Audit-Log-Reason", reason)
+            if (reason != null) header("X-Audit-Log-Reason", reason.encodeURLParameter(spaceToPlus = false))
         }.body<Unit>()
     }
 }

@@ -38,12 +38,30 @@ public class EntitlementTypeSerializer : CodeEnumSerializer<EntitlementType>(
     EntitlementType.entries.toTypedArray()
 )
 
+@Serializable(with = EntitlementOwnerTypeSerializer::class)
+public enum class EntitlementOwnerType(public override val code: Int) : CodeEnum {
+    UNKNOWN(-1),
+    GUILD(1),
+    USER(2)
+}
+
+public class EntitlementOwnerTypeSerializer : CodeEnumSerializer<EntitlementOwnerType>(
+    EntitlementOwnerType.UNKNOWN,
+    EntitlementOwnerType.entries.toTypedArray()
+)
+
 @Serializable
 public data class CreateTestEntitlement(
     @SerialName("sku_id") val skuId: String,
     @SerialName("owner_id") val ownerId: String,
     @SerialName("owner_type") val ownerType: Int
-)
+) {
+    public constructor(
+        skuId: String,
+        ownerId: String,
+        ownerType: EntitlementOwnerType
+    ) : this(skuId, ownerId, ownerType.code)
+}
 
 @Serializable
 public data class Sku(

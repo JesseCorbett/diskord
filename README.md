@@ -12,7 +12,7 @@ Using Diskord? Drop by our [discord server](https://discord.gg/UPTWsZ5)
 
 ## How do I import this?
 
-It is strongly recommended to use Gradle version 7 or higher
+It is strongly recommended to use Gradle version 9 or higher. JVM consumers require **Java 25** (latest LTS) or higher.
 
 ```kotlin
 // Kotlin build.gradle.kts

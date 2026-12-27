@@ -4,13 +4,12 @@ import com.jessecorbett.diskord.api.common.*
 import com.jessecorbett.diskord.api.common.audit.AuditLog
 import com.jessecorbett.diskord.api.common.audit.AuditLogActionType
 import com.jessecorbett.diskord.internal.client.RestClient
+import com.jessecorbett.diskord.internal.client.auditLogReason
 import com.jessecorbett.diskord.util.DiskordInternals
-import com.jessecorbett.diskord.util.defaultJson
 import io.ktor.client.call.*
 import io.ktor.client.request.*
 import io.ktor.client.request.forms.*
 import io.ktor.http.*
-import kotlinx.serialization.encodeToString
 import com.jessecorbett.diskord.api.automod.*
 import com.jessecorbett.diskord.api.channel.ActiveThreads
 import com.jessecorbett.diskord.api.event.*
@@ -58,8 +57,11 @@ public class GuildClient(public val guildId: String, client: RestClient) : RestC
      * @return The created emoji.
      * @throws com.jessecorbett.diskord.api.exceptions.DiscordException
      */
-    public suspend fun createEmoji(createEmoji: CreateEmoji): Emoji {
-        return POST("/guilds/$guildId", "/emojis") { setBody(createEmoji) }.body()
+    public suspend fun createEmoji(createEmoji: CreateEmoji, reason: String? = null): Emoji {
+        return POST("/guilds/$guildId/emojis") {
+            auditLogReason(reason)
+            setBody(createEmoji)
+        }.body()
     }
 
     /**
@@ -67,23 +69,30 @@ public class GuildClient(public val guildId: String, client: RestClient) : RestC
      *
      * @param emojiId The emoji to update.
      * @param emoji The updated emoji.
+     * @param reason The 1-512 character audit log reason.
      *
      * @return The updated emoji.
      * @throws com.jessecorbett.diskord.api.exceptions.DiscordException
      */
-    public suspend fun updateEmoji(emojiId: String, emoji: PatchEmoji): Emoji {
-        return PATCH("/guilds/$guildId/emojis", "/$emojiId") { setBody(emoji) }.body()
+    public suspend fun updateEmoji(emojiId: String, emoji: PatchEmoji, reason: String? = null): Emoji {
+        return PATCH("/guilds/$guildId/emojis", "/$emojiId", omitNulls = true) {
+            auditLogReason(reason)
+            setBody(emoji)
+        }.body()
     }
 
     /**
      * Delete an emoji.
      *
      * @param emojiId The emoji to delete.
+     * @param reason The 1-512 character audit log reason.
      *
      * @throws com.jessecorbett.diskord.api.exceptions.DiscordException
      */
-    public suspend fun deleteEmoji(emojiId: String) {
-        DELETE("/guilds/$guildId/emojis", "/$emojiId").body<Unit>()
+    public suspend fun deleteEmoji(emojiId: String, reason: String? = null) {
+        DELETE("/guilds/$guildId/emojis", "/$emojiId") {
+            auditLogReason(reason)
+        }.body<Unit>()
     }
 
     /**
@@ -111,12 +120,16 @@ public class GuildClient(public val guildId: String, client: RestClient) : RestC
      * Update this guild.
      *
      * @param guild The updates to the guild.
+     * @param reason The 1-512 character audit log reason.
      *
      * @return The updated guild.
      * @throws com.jessecorbett.diskord.api.exceptions.DiscordException
      */
-    public suspend fun updateGuild(guild: PatchGuild): Guild {
-        return PATCH("/guilds/$guildId") { setBody(guild) }.body()
+    public suspend fun updateGuild(guild: PatchGuild, reason: String? = null): Guild {
+        return PATCH("/guilds/$guildId", omitNulls = true) {
+            auditLogReason(reason)
+            setBody(guild)
+        }.body()
     }
 
     /**
@@ -124,6 +137,7 @@ public class GuildClient(public val guildId: String, client: RestClient) : RestC
      *
      * @throws com.jessecorbett.diskord.api.exceptions.DiscordException
      */
+    @Deprecated("Guild deletion by bot accounts has been removed by Discord.")
     public suspend fun deleteGuild(): Unit = DELETE("/guilds/$guildId").body()
 
     /**
@@ -138,23 +152,43 @@ public class GuildClient(public val guildId: String, client: RestClient) : RestC
      * Create a channel.
      *
      * @param channel The channel to create.
+     * @param reason The 1-512 character audit log reason.
      *
      * @return The created channel.
      * @throws com.jessecorbett.diskord.api.exceptions.DiscordException
      */
-    public suspend fun createChannel(channel: CreateChannel): Channel {
-        return POST("/guilds/$guildId/channels") { setBody(channel) }.body()
+    public suspend fun createChannel(channel: CreateChannel, reason: String? = null): Channel {
+        return POST("/guilds/$guildId/channels", omitNulls = true) {
+            auditLogReason(reason)
+            setBody(channel)
+        }.body()
     }
 
     /**
      * Modify the order of channels.
      *
      * @param positions List of channel position descriptors.
+     * @param reason The 1-512 character audit log reason.
      *
      * @throws com.jessecorbett.diskord.api.exceptions.DiscordException
      */
-    public suspend fun modifyChannelPositions(positions: List<GuildPosition>) {
-        PATCH("/guilds/$guildId/channels") { setBody(positions) }.body<Unit>()
+    public suspend fun modifyChannelPositions(positions: List<GuildPosition>, reason: String? = null) {
+        PATCH("/guilds/$guildId/channels", omitNulls = true) {
+            auditLogReason(reason)
+            setBody(positions)
+        }.body<Unit>()
+    }
+
+    /**
+     * Get a member's computed guild permissions, combining their roles with `@everyone`.
+     *
+     * @param userId The ID of the member.
+     *
+     * @return [PermissionsResponse] containing the computed permissions bitfield.
+     * @throws com.jessecorbett.diskord.api.exceptions.DiscordException
+     */
+    public suspend fun getMemberPermissions(userId: String): PermissionsResponse {
+        return GET("/guilds/$guildId/permissions/member", "/$userId").body()
     }
 
     /**
@@ -215,8 +249,9 @@ public class GuildClient(public val guildId: String, client: RestClient) : RestC
      *
      * @throws com.jessecorbett.diskord.api.exceptions.DiscordException
      */
-    public suspend fun addMember(userId: String, addGuildMember: AddGuildMember) {
-        PUT("/guilds/$guildId/members", "/$userId") { setBody(addGuildMember) }.body<Unit>()
+    public suspend fun addMember(userId: String, addGuildMember: AddGuildMember): GuildMember? {
+        val response = PUT("/guilds/$guildId/members", "/$userId", omitNulls = true) { setBody(addGuildMember) }
+        return if (response.status == HttpStatusCode.NoContent) null else response.body()
     }
 
     /**
@@ -231,7 +266,7 @@ public class GuildClient(public val guildId: String, client: RestClient) : RestC
      */
     public suspend fun updateMember(userId: String, guildMember: PatchGuildMember, reason: String? = null): GuildMember {
         return PATCH("/guilds/$guildId/members", "/$userId", omitNulls = true) {
-            if (reason != null) header("X-Audit-Log-Reason", reason)
+            auditLogReason(reason)
             setBody(guildMember)
         }.body()
     }
@@ -240,30 +275,44 @@ public class GuildClient(public val guildId: String, client: RestClient) : RestC
      * Disconnects a guild member from the voice channel they are currently connected to.
      *
      * @param userId The user to disconnect.
+     * @param reason The 1-512 character audit log reason.
      *
      * @throws com.jessecorbett.diskord.api.exceptions.DiscordException
      */
-    public suspend fun disconnectMemberVoiceChannel(userId: String) {
+    public suspend fun disconnectMemberVoiceChannel(userId: String, reason: String? = null) {
         PATCH("/guilds/$guildId/members", "/$userId") {
+            auditLogReason(reason)
             setBody(PatchGuildMemberMoveVoiceChannel(null))
         }.body<Unit>()
     }
 
     /**
-     * Change the current user's nickname in this guild.
+     * Change the current user's nickname (or guild banner/avatar/bio) in this guild.
      *
-     * @param guildMember The nickname update.
+     * @param guildMember The member update.
      * @param reason The 1-512 character audit log reason.
      *
      * @return The updated [GuildMember].
      * @throws com.jessecorbett.diskord.api.exceptions.DiscordException
      */
     public suspend fun changeMemberNickname(guildMember: PatchGuildMemberNickname, reason: String? = null): GuildMember {
-        return PATCH("/guilds/$guildId/members/@me") {
-            if (reason != null) header("X-Audit-Log-Reason", reason)
+        return PATCH("/guilds/$guildId/members/@me", omitNulls = true) {
+            auditLogReason(reason)
             setBody(guildMember)
         }.body()
     }
+
+    /**
+     * Modify the current member in this guild (nickname, banner, avatar, bio).
+     *
+     * @param member The current member updates.
+     * @param reason The 1-512 character audit log reason.
+     *
+     * @return The updated [GuildMember].
+     * @throws com.jessecorbett.diskord.api.exceptions.DiscordException
+     */
+    public suspend fun modifyCurrentMember(member: PatchCurrentMember, reason: String? = null): GuildMember =
+        changeMemberNickname(member, reason)
 
     /**
      * Add a role to a user.
@@ -276,7 +325,7 @@ public class GuildClient(public val guildId: String, client: RestClient) : RestC
      */
     public suspend fun addMemberRole(userId: String, roleId: String, reason: String? = null) {
         PUT("/guilds/$guildId/members", "/$userId/roles/$roleId") {
-            if (reason != null) header("X-Audit-Log-Reason", reason)
+            auditLogReason(reason)
         }.body<Unit>()
     }
 
@@ -291,7 +340,7 @@ public class GuildClient(public val guildId: String, client: RestClient) : RestC
      */
     public suspend fun removeMemberRole(userId: String, roleId: String, reason: String? = null) {
         DELETE("/guilds/$guildId/members", "/$userId/roles/$roleId") {
-            if (reason != null) header("X-Audit-Log-Reason", reason)
+            auditLogReason(reason)
         }.body<Unit>()
     }
 
@@ -305,17 +354,28 @@ public class GuildClient(public val guildId: String, client: RestClient) : RestC
      */
     public suspend fun removeMember(userId: String, reason: String? = null) {
         DELETE("/guilds/$guildId/members", "/$userId") {
-            if (reason != null) header("X-Audit-Log-Reason", reason)
+            auditLogReason(reason)
         }.body<Unit>()
     }
 
     /**
      * Get user bans.
      *
+     * @param limit Number of users to return (up to maximum 1000).
+     * @param before Consider only users before given user ID.
+     * @param after Consider only users after given user ID.
+     *
      * @return The list of bans.
      * @throws com.jessecorbett.diskord.api.exceptions.DiscordException
      */
-    public suspend fun getBans(): List<Ban> = GET("/guilds/$guildId/bans").body()
+    public suspend fun getBans(limit: Int? = null, before: String? = null, after: String? = null): List<Ban> {
+        val params = mutableListOf<String>()
+        if (limit != null) params += "limit=$limit"
+        if (before != null) params += "before=$before"
+        if (after != null) params += "after=$after"
+        val query = if (params.isNotEmpty()) "?" + params.joinToString("&") else ""
+        return GET("/guilds/$guildId/bans", query).body()
+    }
 
     /**
      * Get a user's ban.
@@ -349,7 +409,7 @@ public class GuildClient(public val guildId: String, client: RestClient) : RestC
      */
     public suspend fun createBan(userId: String, createGuildBan: CreateGuildBan, reason: String? = null) {
         PUT("/guilds/$guildId/bans", "/$userId") {
-            if (reason != null) header("X-Audit-Log-Reason", reason)
+            auditLogReason(reason)
             setBody(createGuildBan)
         }.body<Unit>()
     }
@@ -369,8 +429,8 @@ public class GuildClient(public val guildId: String, client: RestClient) : RestC
         deleteMessageSeconds: Int = 0,
         reason: String? = null
     ): BulkBanResponse {
-        return POST("/guilds/$guildId", "/bulk-ban") {
-            if (reason != null) header("X-Audit-Log-Reason", reason)
+        return POST("/guilds/$guildId/bulk-ban") {
+            auditLogReason(reason)
             setBody(BulkBan(userIds, deleteMessageSeconds))
         }.body()
     }
@@ -385,7 +445,7 @@ public class GuildClient(public val guildId: String, client: RestClient) : RestC
      */
     public suspend fun removeBan(userId: String, reason: String? = null) {
         DELETE("/guilds/$guildId/bans", "/$userId") {
-            if (reason != null) header("X-Audit-Log-Reason", reason)
+            auditLogReason(reason)
         }.body<Unit>()
     }
 
@@ -407,8 +467,8 @@ public class GuildClient(public val guildId: String, client: RestClient) : RestC
      * @throws com.jessecorbett.diskord.api.exceptions.DiscordException
      */
     public suspend fun createRole(guildRole: CreateGuildRole, reason: String? = null): Role {
-        return POST("/guilds/$guildId/roles") {
-            if (reason != null) header("X-Audit-Log-Reason", reason)
+        return POST("/guilds/$guildId/roles", omitNulls = true) {
+            auditLogReason(reason)
             setBody(guildRole)
         }.body()
     }
@@ -417,11 +477,16 @@ public class GuildClient(public val guildId: String, client: RestClient) : RestC
      * Change role ordering.
      *
      * @param positions List of role position descriptors.
+     * @param reason The 1-512 character audit log reason.
      *
+     * @return List of all of the guild's [Role]s.
      * @throws com.jessecorbett.diskord.api.exceptions.DiscordException
      */
-    public suspend fun modifyRolePositions(positions: List<GuildPosition>) {
-        PATCH("/guilds/$guildId/roles") { setBody(positions) }.body<Unit>()
+    public suspend fun modifyRolePositions(positions: List<GuildPosition>, reason: String? = null): List<Role> {
+        return PATCH("/guilds/$guildId/roles", omitNulls = true) {
+            auditLogReason(reason)
+            setBody(positions)
+        }.body()
     }
 
     /**
@@ -435,8 +500,8 @@ public class GuildClient(public val guildId: String, client: RestClient) : RestC
      * @throws com.jessecorbett.diskord.api.exceptions.DiscordException
      */
     public suspend fun updateRole(roleId: String, role: PatchRole, reason: String? = null): Role {
-        return PATCH("/guilds/$guildId/roles", "/$roleId") {
-            if (reason != null) header("X-Audit-Log-Reason", reason)
+        return PATCH("/guilds/$guildId/roles", "/$roleId", omitNulls = true) {
+            auditLogReason(reason)
             setBody(role)
         }.body()
     }
@@ -451,7 +516,7 @@ public class GuildClient(public val guildId: String, client: RestClient) : RestC
      */
     public suspend fun deleteRole(roleId: String, reason: String? = null) {
         DELETE("/guilds/$guildId/roles", "/$roleId") {
-            if (reason != null) header("X-Audit-Log-Reason", reason)
+            auditLogReason(reason)
         }.body<Unit>()
     }
 
@@ -462,7 +527,19 @@ public class GuildClient(public val guildId: String, client: RestClient) : RestC
      * @return The [Role].
      * @throws com.jessecorbett.diskord.api.exceptions.DiscordException
      */
-    public suspend fun getRole(roleId: String): Role = GET("/guilds/$guildId/roles/$roleId").body()
+    public suspend fun getRole(roleId: String): Role = GET("/guilds/$guildId/roles", "/$roleId").body()
+
+    /**
+     * Get the combined guild permissions of the specified role and `@everyone`.
+     *
+     * @param roleId The ID of the role.
+     *
+     * @return [PermissionsResponse] containing the computed permissions bitfield.
+     * @throws com.jessecorbett.diskord.api.exceptions.DiscordException
+     */
+    public suspend fun getRolePermissions(roleId: String): PermissionsResponse {
+        return GET("/guilds/$guildId/permissions/role", "/$roleId").body()
+    }
 
     /**
      * Get a map of role IDs to the number of members with the role.
@@ -509,8 +586,8 @@ public class GuildClient(public val guildId: String, client: RestClient) : RestC
         includeRoles: List<String>? = null,
         reason: String? = null
     ): Pruned {
-        return POST("/guilds/$guildId/prune") {
-            if (reason != null) header("X-Audit-Log-Reason", reason)
+        return POST("/guilds/$guildId/prune", omitNulls = true) {
+            auditLogReason(reason)
             setBody(GuildPruneRequest(days, computePruneCount, includeRoles))
         }.body()
     }
@@ -525,8 +602,8 @@ public class GuildClient(public val guildId: String, client: RestClient) : RestC
      * @throws com.jessecorbett.diskord.api.exceptions.DiscordException
      */
     public suspend fun prune(request: GuildPruneRequest, reason: String? = null): Pruned {
-        return POST("/guilds/$guildId/prune") {
-            if (reason != null) header("X-Audit-Log-Reason", reason)
+        return POST("/guilds/$guildId/prune", omitNulls = true) {
+            auditLogReason(reason)
             setBody(request)
         }.body()
     }
@@ -577,6 +654,7 @@ public class GuildClient(public val guildId: String, client: RestClient) : RestC
      *
      * @throws com.jessecorbett.diskord.api.exceptions.DiscordException
      */
+    @Deprecated("Removed from Discord API v10.")
     public suspend fun createIntegration(guildIntegration: CreateGuildIntegration) {
         POST("/guilds/$guildId/integrations") { setBody(guildIntegration) }.body<Unit>()
     }
@@ -589,6 +667,7 @@ public class GuildClient(public val guildId: String, client: RestClient) : RestC
      *
      * @throws com.jessecorbett.diskord.api.exceptions.DiscordException
      */
+    @Deprecated("Removed from Discord API v10.")
     public suspend fun updateIntegration(guildIntegrationId: String, guildIntegration: PatchGuildIntegration) {
         PATCH("/guilds/$guildId/integrations", "/$guildIntegrationId") { setBody(guildIntegration) }.body<Unit>()
     }
@@ -597,11 +676,14 @@ public class GuildClient(public val guildId: String, client: RestClient) : RestC
      * Delete a guild integration.
      *
      * @param guildIntegrationId The integration to delete.
+     * @param reason The 1-512 character audit log reason.
      *
      * @throws com.jessecorbett.diskord.api.exceptions.DiscordException
      */
-    public suspend fun deleteIntegration(guildIntegrationId: String) {
-        DELETE("/guilds/$guildId/integrations", "/$guildIntegrationId").body<Unit>()
+    public suspend fun deleteIntegration(guildIntegrationId: String, reason: String? = null) {
+        DELETE("/guilds/$guildId/integrations", "/$guildIntegrationId") {
+            auditLogReason(reason)
+        }.body<Unit>()
     }
 
     /**
@@ -611,37 +693,87 @@ public class GuildClient(public val guildId: String, client: RestClient) : RestC
      *
      * @throws com.jessecorbett.diskord.api.exceptions.DiscordException
      */
+    @Deprecated("Removed from Discord API v10.")
     public suspend fun syncIntegration(guildIntegrationId: String) {
         POST("/guilds/$guildId/integrations", "/$guildIntegrationId/sync").body<Unit>()
     }
 
     /**
-     * Get the guild widget.
+     * Get the guild widget settings.
      *
-     * @return The guild widget.
+     * @return The guild widget settings.
      * @throws com.jessecorbett.diskord.api.exceptions.DiscordException
      */
     public suspend fun getWidget(): GuildWidget = GET("/guilds/$guildId/widget").body()
 
     /**
-     * Update the guild widget.
+     * Update the guild widget settings.
      *
      * @param guildWidget The updates to make.
+     * @param reason The 1-512 character audit log reason.
      *
-     * @return The updated guild widget.
+     * @return The updated guild widget settings.
      * @throws com.jessecorbett.diskord.api.exceptions.DiscordException
      */
-    public suspend fun updateWidget(guildWidget: GuildWidget): GuildWidget {
-        return PATCH("/guilds/$guildId/widget") { setBody(guildWidget) }.body()
+    public suspend fun updateWidget(guildWidget: GuildWidget, reason: String? = null): GuildWidget {
+        return PATCH("/guilds/$guildId/widget") {
+            auditLogReason(reason)
+            setBody(guildWidget)
+        }.body()
     }
+
+    /**
+     * Get the guild widget JSON object (`GET /guilds/{guild.id}/widget.json`).
+     *
+     * @return The [GuildWidgetData].
+     * @throws com.jessecorbett.diskord.api.exceptions.DiscordException
+     */
+    public suspend fun getWidgetData(): GuildWidgetData = GET("/guilds/$guildId/widget.json").body()
+
+    /**
+     * Get the guild widget PNG image bytes (`GET /guilds/{guild.id}/widget.png`).
+     *
+     * @param style Style of the widget image returned. Defaults to [GuildWidgetStyle.SHIELD].
+     *
+     * @return Raw PNG image bytes.
+     * @throws com.jessecorbett.diskord.api.exceptions.DiscordException
+     */
+    public suspend fun getWidgetImage(style: GuildWidgetStyle = GuildWidgetStyle.SHIELD): ByteArray =
+        GET("/guilds/$guildId/widget.png", "?style=${style.queryValue}").body()
 
     /**
      * Get the guild's vanity url.
      *
-     * @return The vanity url in [Invite] form.
+     * @return The [VanityUrl] (`code` is null if no vanity url is set).
      * @throws com.jessecorbett.diskord.api.exceptions.DiscordException
      */
-    public suspend fun getVanityUrl(): Invite = GET("/guilds/$guildId/vanity-url").body()
+    public suspend fun getVanityUrl(): VanityUrl = GET("/guilds/$guildId/vanity-url").body()
+
+    /**
+     * Get the guild's welcome screen.
+     *
+     * @return The [WelcomeScreen].
+     * @throws com.jessecorbett.diskord.api.exceptions.DiscordException
+     */
+    public suspend fun getWelcomeScreen(): WelcomeScreen = GET("/guilds/$guildId/welcome-screen").body()
+
+    /**
+     * Modify the guild's welcome screen.
+     *
+     * @param welcomeScreen The welcome screen updates.
+     * @param reason The 1-512 character audit log reason.
+     *
+     * @return The updated [WelcomeScreen].
+     * @throws com.jessecorbett.diskord.api.exceptions.DiscordException
+     */
+    public suspend fun modifyWelcomeScreen(
+        welcomeScreen: PatchWelcomeScreen,
+        reason: String? = null
+    ): WelcomeScreen =
+        PATCH("/guilds/$guildId/welcome-screen", omitNulls = true) {
+            auditLogReason(reason)
+            setBody(welcomeScreen)
+        }.body()
 
     /**
      * Get the guild's webhooks.
@@ -678,7 +810,7 @@ public class GuildClient(public val guildId: String, client: RestClient) : RestC
             query += "&user_id=$userId"
         }
         if (actionType != null) {
-            query += "&action_type=${defaultJson.encodeToString(actionType)}"
+            query += "&action_type=${actionType.code}"
         }
         if (before != null) {
             query += "&before=$before"
@@ -687,7 +819,7 @@ public class GuildClient(public val guildId: String, client: RestClient) : RestC
             query += "&after=$after"
         }
 
-        return GET("/guilds/$guildId/audit-logs$query").body()
+        return GET("/guilds/$guildId/audit-logs", query).body()
     }
 
     /**
@@ -734,7 +866,7 @@ public class GuildClient(public val guildId: String, client: RestClient) : RestC
      * @throws com.jessecorbett.diskord.api.exceptions.DiscordException
      */
     public suspend fun updateTemplate(templateCode: String, updateTemplate: UpdateTemplate): Template {
-        return PATCH("/guilds/$guildId/templates", "/$templateCode") { setBody(updateTemplate) }.body()
+        return PATCH("/guilds/$guildId/templates", "/$templateCode", omitNulls = true) { setBody(updateTemplate) }.body()
     }
 
     /**
@@ -742,16 +874,17 @@ public class GuildClient(public val guildId: String, client: RestClient) : RestC
      *
      * @param templateCode The code for the template to delete
      *
+     * @return The deleted [Template]
      * @throws com.jessecorbett.diskord.api.exceptions.DiscordException
      */
-    public suspend fun deleteTemplate(templateCode: String) {
-        DELETE("/guilds/$guildId/templates", "/$templateCode").body<Unit>()
+    public suspend fun deleteTemplate(templateCode: String): Template {
+        return DELETE("/guilds/$guildId/templates", "/$templateCode").body()
     }
 
     /**
-     * Get a list of all sticker packs for this guild.
+     * Get a list of all stickers for this guild.
      *
-     * @return The list of sticker packs.
+     * @return The list of stickers.
      * @throws com.jessecorbett.diskord.api.exceptions.DiscordException
      */
     public suspend fun getStickers(): List<Sticker> = GET("/guilds/$guildId/stickers").body()
@@ -763,7 +896,7 @@ public class GuildClient(public val guildId: String, client: RestClient) : RestC
      * @return The sticker.
      * @throws com.jessecorbett.diskord.api.exceptions.DiscordException
      */
-    public suspend fun getSticker(stickerId: String): Sticker = GET("/guilds/$guildId/stickers/$stickerId").body()
+    public suspend fun getSticker(stickerId: String): Sticker = GET("/guilds/$guildId/stickers", "/$stickerId").body()
 
     /**
      * Create a new sticker.
@@ -771,16 +904,19 @@ public class GuildClient(public val guildId: String, client: RestClient) : RestC
      * Note: [CreateSticker.file] must have a `contentType` specified. Recommended values:
      * - PNG -> `image/png`
      * - Animated PNG -> `image/apng`
+     * - GIF -> `image/gif`
      * - Lottie -> `application/json`
      *
      * @param sticker the sticker to create
+     * @param reason The 1-512 character audit log reason.
      * @return the created sticker
      * @throws com.jessecorbett.diskord.api.exceptions.DiscordException
      */
-    public suspend fun createSticker(sticker: CreateSticker): Sticker {
+    public suspend fun createSticker(sticker: CreateSticker, reason: String? = null): Sticker {
         requireNotNull(sticker.file.contentType) { "sticker.file.contentType must not be null" }
 
         return POST("/guilds/$guildId/stickers") {
+            auditLogReason(reason)
             setBody(MultiPartFormDataContent(formData {
                 append("name", sticker.name)
                 append("description", sticker.description)
@@ -804,11 +940,13 @@ public class GuildClient(public val guildId: String, client: RestClient) : RestC
      *
      * @param stickerId the sticker to update
      * @param sticker the updates to make
+     * @param reason The 1-512 character audit log reason.
      * @return the updated sticker
      * @throws com.jessecorbett.diskord.api.exceptions.DiscordException
      */
-    public suspend fun updateSticker(stickerId: String, sticker: PatchSticker): Sticker =
-        PATCH("/guilds/$guildId/stickers/$stickerId") {
+    public suspend fun updateSticker(stickerId: String, sticker: PatchSticker, reason: String? = null): Sticker =
+        PATCH("/guilds/$guildId/stickers", "/$stickerId", omitNulls = true) {
+            auditLogReason(reason)
             setBody(sticker)
         }.body()
 
@@ -816,9 +954,13 @@ public class GuildClient(public val guildId: String, client: RestClient) : RestC
      * Delete a sticker
      *
      * @param stickerId the sticker to delete
+     * @param reason The 1-512 character audit log reason.
      * @throws com.jessecorbett.diskord.api.exceptions.DiscordException
      */
-    public suspend fun deleteSticker(stickerId: String): Unit = DELETE("/guilds/$guildId/stickers/$stickerId").body<Unit>()
+    public suspend fun deleteSticker(stickerId: String, reason: String? = null): Unit =
+        DELETE("/guilds/$guildId/stickers", "/$stickerId") {
+            auditLogReason(reason)
+        }.body<Unit>()
 
     /**
      * An [AutoModerationClient] instance for managing auto moderation rules in this guild.
@@ -851,8 +993,8 @@ public class GuildClient(public val guildId: String, client: RestClient) : RestC
         onboarding: PatchGuildOnboarding,
         reason: String? = null
     ): GuildOnboarding =
-        PUT("/guilds/$guildId/onboarding") {
-            if (reason != null) header("X-Audit-Log-Reason", reason)
+        PUT("/guilds/$guildId/onboarding", omitNulls = true) {
+            auditLogReason(reason)
             setBody(onboarding)
         }.body()
 
@@ -875,11 +1017,30 @@ public class GuildClient(public val guildId: String, client: RestClient) : RestC
     /**
      * Search messages in this guild.
      *
-     * @param content Filter messages by content.
+     * @param content Filter messages by content (max 1024 characters).
      * @param channelIds Filter messages by these channels (max 500).
      * @param authorIds Filter messages by these authors (max 100).
      * @param limit Max number of messages to return (1-25).
      * @param offset Number to offset returned messages by (max 9975).
+     * @param maxId Get messages before this message ID.
+     * @param minId Get messages after this message ID.
+     * @param slop Max number of words to skip between matching tokens (max 100, default 2).
+     * @param authorTypes Filter by author types (`user`, `bot`, `webhook`, optionally negated with `-`).
+     * @param mentions Filter messages that mention these users (max 100).
+     * @param mentionsRoleIds Filter messages that mention these roles (max 100).
+     * @param mentionEveryone Filter messages that do or do not mention `@everyone`.
+     * @param repliedToUserIds Filter messages that reply to these users (max 100).
+     * @param repliedToMessageIds Filter messages that reply to these messages (max 100).
+     * @param pinned Filter messages by whether they are pinned.
+     * @param has Filter messages by content type (`image`, `sound`, `video`, `file`, `sticker`, `embed`, `link`, `poll`, `snapshot`, optionally negated with `-`).
+     * @param embedTypes Filter by embed types (`image`, `video`, `gif`, `sound`, `article`).
+     * @param embedProviders Filter by embed provider (case-sensitive, max 100).
+     * @param linkHostnames Filter by link hostname (max 100).
+     * @param attachmentFilenames Filter by attachment filename (max 100).
+     * @param attachmentExtensions Filter by attachment extension (max 100).
+     * @param sortBy Sorting algorithm (`timestamp` or `relevance`).
+     * @param sortOrder Sort direction (`asc` or `desc`).
+     * @param includeNsfw Whether to include results from age-restricted channels.
      *
      * @return [GuildMessagesSearchResponse]
      * @throws com.jessecorbett.diskord.api.exceptions.DiscordException
@@ -889,18 +1050,52 @@ public class GuildClient(public val guildId: String, client: RestClient) : RestC
         channelIds: List<String>? = null,
         authorIds: List<String>? = null,
         limit: Int? = null,
-        offset: Int? = null
+        offset: Int? = null,
+        maxId: String? = null,
+        minId: String? = null,
+        slop: Int? = null,
+        authorTypes: List<String>? = null,
+        mentions: List<String>? = null,
+        mentionsRoleIds: List<String>? = null,
+        mentionEveryone: Boolean? = null,
+        repliedToUserIds: List<String>? = null,
+        repliedToMessageIds: List<String>? = null,
+        pinned: Boolean? = null,
+        has: List<String>? = null,
+        embedTypes: List<String>? = null,
+        embedProviders: List<String>? = null,
+        linkHostnames: List<String>? = null,
+        attachmentFilenames: List<String>? = null,
+        attachmentExtensions: List<String>? = null,
+        sortBy: String? = null,
+        sortOrder: String? = null,
+        includeNsfw: Boolean? = null
     ): GuildMessagesSearchResponse {
         val params = mutableListOf<String>()
         if (content != null) params += "content=${content.encodeURLQueryComponent()}"
-        if (channelIds != null) {
-            for (id in channelIds) params += "channel_id=$id"
-        }
-        if (authorIds != null) {
-            for (id in authorIds) params += "author_id=$id"
-        }
+        channelIds?.forEach { params += "channel_id=$it" }
+        authorIds?.forEach { params += "author_id=$it" }
         if (limit != null) params += "limit=$limit"
         if (offset != null) params += "offset=$offset"
+        if (maxId != null) params += "max_id=$maxId"
+        if (minId != null) params += "min_id=$minId"
+        if (slop != null) params += "slop=$slop"
+        authorTypes?.forEach { params += "author_type=${it.encodeURLQueryComponent()}" }
+        mentions?.forEach { params += "mentions=$it" }
+        mentionsRoleIds?.forEach { params += "mentions_role_id=$it" }
+        if (mentionEveryone != null) params += "mention_everyone=$mentionEveryone"
+        repliedToUserIds?.forEach { params += "replied_to_user_id=$it" }
+        repliedToMessageIds?.forEach { params += "replied_to_message_id=$it" }
+        if (pinned != null) params += "pinned=$pinned"
+        has?.forEach { params += "has=${it.encodeURLQueryComponent()}" }
+        embedTypes?.forEach { params += "embed_type=${it.encodeURLQueryComponent()}" }
+        embedProviders?.forEach { params += "embed_provider=${it.encodeURLQueryComponent()}" }
+        linkHostnames?.forEach { params += "link_hostname=${it.encodeURLQueryComponent()}" }
+        attachmentFilenames?.forEach { params += "attachment_filename=${it.encodeURLQueryComponent()}" }
+        attachmentExtensions?.forEach { params += "attachment_extension=${it.encodeURLQueryComponent()}" }
+        if (sortBy != null) params += "sort_by=${sortBy.encodeURLQueryComponent()}"
+        if (sortOrder != null) params += "sort_order=${sortOrder.encodeURLQueryComponent()}"
+        if (includeNsfw != null) params += "include_nsfw=$includeNsfw"
         val query = if (params.isNotEmpty()) "?" + params.joinToString("&") else ""
         return GET("/guilds/$guildId/messages/search", query).body()
     }
@@ -932,7 +1127,7 @@ public class GuildClient(public val guildId: String, client: RestClient) : RestC
      * @throws com.jessecorbett.diskord.api.exceptions.DiscordException
      */
     public suspend fun getUserVoiceState(userId: String): VoiceState =
-        GET("/guilds/$guildId/voice-states/$userId").body()
+        GET("/guilds/$guildId/voice-states", "/$userId").body()
 
     /**
      * Updates the current user's voice state.
@@ -941,7 +1136,7 @@ public class GuildClient(public val guildId: String, client: RestClient) : RestC
      * @throws com.jessecorbett.diskord.api.exceptions.DiscordException
      */
     public suspend fun modifyCurrentUserVoiceState(request: ModifyCurrentUserVoiceState) {
-        PATCH("/guilds/$guildId/voice-states/@me") { setBody(request) }.body<Unit>()
+        PATCH("/guilds/$guildId/voice-states/@me", omitNulls = true) { setBody(request) }.body<Unit>()
     }
 
     /**
@@ -952,6 +1147,6 @@ public class GuildClient(public val guildId: String, client: RestClient) : RestC
      * @throws com.jessecorbett.diskord.api.exceptions.DiscordException
      */
     public suspend fun modifyUserVoiceState(userId: String, request: ModifyUserVoiceState) {
-        PATCH("/guilds/$guildId/voice-states/$userId") { setBody(request) }.body<Unit>()
+        PATCH("/guilds/$guildId/voice-states", "/$userId", omitNulls = true) { setBody(request) }.body<Unit>()
     }
 }

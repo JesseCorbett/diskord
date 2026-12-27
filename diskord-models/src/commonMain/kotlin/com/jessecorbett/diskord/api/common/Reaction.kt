@@ -1,7 +1,18 @@
 package com.jessecorbett.diskord.api.common
 
+import com.jessecorbett.diskord.internal.CodeEnum
+import com.jessecorbett.diskord.internal.CodeEnumSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+
+@Serializable(with = ReactionTypeSerializer::class)
+public enum class ReactionType(public override val code: Int) : CodeEnum {
+    UNKNOWN(-1),
+    NORMAL(0),
+    BURST(1)
+}
+
+public class ReactionTypeSerializer : CodeEnumSerializer<ReactionType>(ReactionType.UNKNOWN, ReactionType.entries.toTypedArray())
 
 @Serializable
 public data class ReactionCountDetails(

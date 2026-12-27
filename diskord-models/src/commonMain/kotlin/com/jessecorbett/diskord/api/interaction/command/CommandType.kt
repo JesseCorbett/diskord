@@ -1,14 +1,19 @@
 package com.jessecorbett.diskord.api.interaction.command
 
-import kotlinx.serialization.SerialName
+import com.jessecorbett.diskord.internal.CodeEnum
+import com.jessecorbett.diskord.internal.CodeEnumSerializer
 import kotlinx.serialization.Serializable
 
-@Serializable
-public enum class CommandType {
-    @SerialName("1")
-    ChatInput,
-    @SerialName("2")
-    User,
-    @SerialName("3")
-    Message,
+@Serializable(with = CommandTypeSerializer::class)
+public enum class CommandType(public override val code: Int) : CodeEnum {
+    UNKNOWN(-1),
+    ChatInput(1),
+    User(2),
+    Message(3),
+    PrimaryEntryPoint(4)
 }
+
+public class CommandTypeSerializer : CodeEnumSerializer<CommandType>(
+    CommandType.UNKNOWN,
+    CommandType.entries.toTypedArray()
+)

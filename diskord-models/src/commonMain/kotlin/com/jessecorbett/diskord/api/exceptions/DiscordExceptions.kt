@@ -44,6 +44,11 @@ public class DiscordNotFoundException(message: String? = null) : DiscordHttpExce
  */
 public class DiscordBadPermissionsException(message: String? = null) : DiscordHttpException(message)
 
+/**
+ * Thrown when the HTTP method used is not valid for the location specified.
+ */
+public class DiscordMethodNotAllowedException(message: String? = null) : DiscordHttpException(message)
+
 
 /**
  * Thrown when a client calls an endpoint too many times.
@@ -51,11 +56,13 @@ public class DiscordBadPermissionsException(message: String? = null) : DiscordHt
  * @param message The error returned by the API.
  * @property retryAfterSeconds When the rate limit resets in seconds.
  * @property isGlobalRateLimit if the rate limit is API specific or global.
+ * @property code Optional Discord JSON error code for some limits.
  */
 public class DiscordRateLimitException(
     message: String,
     public val retryAfterSeconds: Double,
-    public val isGlobalRateLimit: Boolean
+    public val isGlobalRateLimit: Boolean,
+    public val code: Int? = null
 ) : DiscordHttpException(message)
 
 /**
@@ -64,12 +71,14 @@ public class DiscordRateLimitException(
  * @property message The error returned by the API.
  * @property retryAfterSeconds When the rate limit resets in seconds.
  * @property isGlobal if the rate limit is API specific or global.
+ * @property code Optional Discord JSON error code for some limits.
  */
 @Serializable
 public data class RateLimitExceeded(
     @SerialName("message") val message: String,
     @SerialName("retry_after") val retryAfterSeconds: Double,
-    @SerialName("global") val isGlobal: Boolean
+    @SerialName("global") val isGlobal: Boolean,
+    @SerialName("code") val code: Int? = null
 )
 
 // HTTP 5XX

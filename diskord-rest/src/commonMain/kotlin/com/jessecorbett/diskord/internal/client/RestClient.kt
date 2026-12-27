@@ -16,34 +16,51 @@ import io.ktor.client.request.forms.*
 import io.ktor.client.statement.*
 import io.ktor.http.*
 import kotlinx.coroutines.delay
-import kotlin.collections.MutableMap
-import kotlin.collections.getOrPut
-import kotlin.collections.joinToString
-import kotlin.collections.listOfNotNull
-import kotlin.collections.mutableMapOf
-import kotlin.collections.set
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlin.math.ceil
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 private const val DISCORD_API_URL = "https://discord.com/api/v10"
+private const val MAX_RATE_LIMIT_RETRIES = 5
 
 private val logger = KotlinLogging.logger {}
 
-private data class RateLimitInfo(val limit: Int, val remaining: Int, val reset: Float)
+private data class RateLimitInfo(val limit: Int, val remaining: Int, val resetAtMillis: Long)
 
-private suspend fun waitForRateLimit(rateLimitInfo: RateLimitInfo) {
-    // TODO: Handle time drift
-    if (rateLimitInfo.remaining != 0) return
-    val resetsAt = ceil(rateLimitInfo.reset * 1000).toLong() - epochMillisNow()
+private suspend fun delayForRateLimit(delayMillis: Long) {
+    if (delayMillis <= 0L) return
 
     when {
-        resetsAt < 5000 -> logger.debug { "Delaying API call to satisfy low rate limit reset of ${resetsAt}ms" }
-        resetsAt in 5000..10000 -> logger.info { "Delaying API call to satisfy rate limit reset of ${resetsAt}ms" }
-        resetsAt > 10000 -> logger.info { "Delaying API call to satisfy high rate limit reset of ${resetsAt}ms. If you frequently encounter this consider reducing API calls" }
+        delayMillis < 5000 -> logger.debug { "Delaying API call to satisfy low rate limit reset of ${delayMillis}ms" }
+        delayMillis in 5000..10000 -> logger.info { "Delaying API call to satisfy rate limit reset of ${delayMillis}ms" }
+        delayMillis > 10000 -> logger.info { "Delaying API call to satisfy high rate limit reset of ${delayMillis}ms. If you frequently encounter this consider reducing API calls" }
     }
 
-    delay(resetsAt.milliseconds)
+    delay(delayMillis.milliseconds)
+}
+
+/**
+ * Sets the `X-Audit-Log-Reason` header with URL-encoded UTF-8 content per Discord API specification.
+ */
+@DiskordInternals
+public fun HttpRequestBuilder.auditLogReason(reason: String?) {
+    if (reason != null) {
+        header("X-Audit-Log-Reason", reason.encodeURLParameter(spaceToPlus = false))
+    }
+}
+
+private fun extractMajorResource(path: String): String {
+    val segments = path.trimStart('/').split('/')
+    if (segments.size >= 2) {
+        return when (segments[0]) {
+            "channels", "guilds" -> "${segments[0]}/${segments[1]}"
+            "webhooks" -> if (segments.size >= 3) "webhooks/${segments[1]}/${segments[2]}" else "webhooks/${segments[1]}"
+            else -> path
+        }
+    }
+    return path
 }
 
 public interface RestClient {
@@ -116,13 +133,14 @@ public class DefaultRestClient(
     block: HttpClientConfig<*>.() -> Unit = {},
 ) : RestClient {
     private val authorizationHeader = userType.type + " " + token
-    private val userAgentHeader = "DiscordBot: ($botUrl, $botVersion)"
+    private val userAgentHeader = "DiscordBot ($botUrl, $botVersion)"
 
     private val defaultClient = buildClient(defaultJson, engine, block)
     private val omitNullsClient = buildClient(omitNullsJson, engine, block)
 
+    private val rateLimitMutex = Mutex()
     private val pathToBucketMap: MutableMap<String, String> = mutableMapOf()
-    private var globalRateLimit = RateLimitInfo(1, 1, Float.MAX_VALUE)
+    private var globalRateLimit = RateLimitInfo(1, 1, 0L)
     private val rateLimitBuckets: MutableMap<String, RateLimitInfo> = mutableMapOf()
 
     /**
@@ -139,14 +157,41 @@ public class DefaultRestClient(
         rateKey: String,
         method: HttpMethod,
         omitNulls: Boolean,
-        block: HttpRequestBuilder.() -> Unit
+        block: HttpRequestBuilder.() -> Unit,
+        attempt: Int = 0
     ): HttpResponse {
-        // Wait on rate limits if any apply
-        waitForRateLimit(globalRateLimit)
-        pathToBucketMap[rateKey]?.let { bucket ->
-            val rateLimit = rateLimitBuckets.getOrPut(bucket) { RateLimitInfo(1, 1, Float.MAX_VALUE) }
-            waitForRateLimit(rateLimit)
+        val routeKey = "${method.value}:$rateKey"
+        val majorResource = extractMajorResource(majorPath)
+
+        // Wait on rate limits if any apply (compute delay under mutex, delay outside mutex)
+        val waitMillis = rateLimitMutex.withLock {
+            val now = epochMillisNow()
+            var delayMs = 0L
+
+            if (globalRateLimit.remaining == 0) {
+                val globalDelay = globalRateLimit.resetAtMillis - now
+                if (globalDelay > 0L) {
+                    delayMs = maxOf(delayMs, globalDelay)
+                } else {
+                    globalRateLimit = RateLimitInfo(1, 1, 0L)
+                }
+            }
+
+            pathToBucketMap[routeKey]?.let { bucket ->
+                val bucketKey = "$majorResource:$bucket"
+                val rateLimit = rateLimitBuckets[bucketKey]
+                if (rateLimit != null && rateLimit.remaining == 0) {
+                    val routeDelay = rateLimit.resetAtMillis - now
+                    if (routeDelay > 0L) {
+                        delayMs = maxOf(delayMs, routeDelay)
+                    } else {
+                        rateLimitBuckets[bucketKey] = rateLimit.copy(remaining = rateLimit.limit)
+                    }
+                }
+            }
+            delayMs
         }
+        delayForRateLimit(waitMillis)
 
         val client = when {
             omitNulls -> omitNullsClient
@@ -167,7 +212,7 @@ public class DefaultRestClient(
         }
 
         // Update rate limit data store from response
-        updateRateLimits(response.headers, rateKey)
+        updateRateLimits(response.headers, routeKey, majorResource)
 
         // Either return response, handle unexpected rate limit error, or throw other error
         return if (response.status.isSuccess()) {
@@ -176,11 +221,21 @@ public class DefaultRestClient(
             try {
                 throwFailure(response.status.value, response.bodyAsText(), response)
             } catch (rateLimitException: DiscordRateLimitException) {
+                if (rateLimitException.isGlobalRateLimit) {
+                    val resetAtMillis = epochMillisNow() + ceil(rateLimitException.retryAfterSeconds * 1000.0).toLong()
+                    rateLimitMutex.withLock {
+                        if (resetAtMillis > globalRateLimit.resetAtMillis) {
+                            globalRateLimit = RateLimitInfo(1, 0, resetAtMillis)
+                        }
+                    }
+                }
+                if (attempt >= MAX_RATE_LIMIT_RETRIES) {
+                    throw rateLimitException
+                }
                 logger.info { "Attempting to recover from rate limit error with a retry after ${rateLimitException.retryAfterSeconds}s" }
-                // We already address rate limit updates above, so just immediately queue a retry after waiting
                 delay(rateLimitException.retryAfterSeconds.seconds)
-                logger.info { "Attempting retry" }
-                request(majorPath, minorPath, rateKey, method, omitNulls, block)
+                logger.info { "Attempting retry (${attempt + 1}/$MAX_RATE_LIMIT_RETRIES)" }
+                request(majorPath, minorPath, rateKey, method, omitNulls, block, attempt + 1)
             } catch (discordException: DiscordException) {
                 logger.warn { "${method.value} $majorPath$minorPath responded with $discordException" }
                 throw discordException
@@ -188,27 +243,41 @@ public class DefaultRestClient(
         }
     }
 
-    private fun updateRateLimits(headers: Headers, rateKey: String) {
-        val isGlobal = headers.contains("X-RateLimit-Global")
-        var bucket = headers["X-RateLimit-Bucket"]
-        val limit = headers["X-RateLimit-Limit"]?.toInt() ?: 1
-        val remaining = headers["X-RateLimit-Remaining"]?.toInt() ?: 1
-        val resetAt = headers["X-RateLimit-Reset"]?.toFloat() ?: Float.MAX_VALUE
+    private suspend fun updateRateLimits(headers: Headers, routeKey: String, majorResource: String) {
+        val scope = headers["X-RateLimit-Scope"]
+        val isGlobal = headers.contains("X-RateLimit-Global") || scope == "global"
+        val bucket = headers["X-RateLimit-Bucket"]
+        val limit = headers["X-RateLimit-Limit"]?.toIntOrNull()
+        val remaining = headers["X-RateLimit-Remaining"]?.toIntOrNull()
+        val resetAfterSeconds = headers["X-RateLimit-Reset-After"]?.toDoubleOrNull()
+        val resetEpochSeconds = headers["X-RateLimit-Reset"]?.toDoubleOrNull()
+        val retryAfterSeconds = headers["Retry-After"]?.toDoubleOrNull()
 
-        // Sets the associated bucket in case we don't know it yet
-        if (bucket == null) {
-            logger.debug {
-                "Using a fallback rate bucket for an API response. This is expected for some calls and can be ignored."
-            }
-            bucket = "fallback-bucket"
-        } else {
-            pathToBucketMap[rateKey] = bucket
+        val now = epochMillisNow()
+        val resetAtMillis = when {
+            resetAfterSeconds != null -> now + ceil(resetAfterSeconds * 1000.0).toLong()
+            resetEpochSeconds != null -> ceil(resetEpochSeconds * 1000.0).toLong()
+            retryAfterSeconds != null -> now + ceil(retryAfterSeconds * 1000.0).toLong()
+            else -> 0L
         }
 
-        if (isGlobal) {
-            globalRateLimit = RateLimitInfo(1, 0, resetAt)
-        } else {
-            rateLimitBuckets[bucket] = RateLimitInfo(limit, remaining, resetAt)
+        rateLimitMutex.withLock {
+            if (isGlobal) {
+                if (resetAtMillis > 0L) {
+                    globalRateLimit = RateLimitInfo(1, 0, resetAtMillis)
+                }
+                return
+            }
+
+            // Shared (per-resource) 429s do not consume the bot's own bucket quota
+            if (scope == "shared") {
+                return
+            }
+
+            if (bucket != null && limit != null && remaining != null) {
+                pathToBucketMap[routeKey] = bucket
+                rateLimitBuckets["$majorResource:$bucket"] = RateLimitInfo(limit, remaining, resetAtMillis)
+            }
         }
     }
 
@@ -258,10 +327,20 @@ private fun throwFailure(code: Int, body: String?, httpResponse: HttpResponse): 
         401 -> DiscordUnauthorizedException(body)
         403 -> DiscordBadPermissionsException(body)
         404 -> DiscordNotFoundException(body)
-        429 -> defaultJson.decodeFromString(RateLimitExceeded.serializer(), body!!).let {
+        405 -> DiscordMethodNotAllowedException(body)
+        429 -> {
+            val parsed = body?.let {
+                runCatching { defaultJson.decodeFromString(RateLimitExceeded.serializer(), it) }.getOrNull()
+            }
             logger.info { "Encountered a rate limit exception" }
-            // Converting from millis to seconds as it appears the API is doing so despite documentation
-            DiscordRateLimitException(it.message, it.retryAfterSeconds / 1000, it.isGlobal)
+            if (parsed != null) {
+                DiscordRateLimitException(parsed.message, parsed.retryAfterSeconds, parsed.isGlobal, parsed.code)
+            } else {
+                val retryAfter = httpResponse.headers["Retry-After"]?.toDoubleOrNull() ?: 5.0
+                val isGlobal = httpResponse.headers.contains("X-RateLimit-Global") ||
+                    httpResponse.headers["X-RateLimit-Scope"] == "global"
+                DiscordRateLimitException(body ?: "Rate limited", retryAfter, isGlobal)
+            }
         }
         502 -> DiscordGatewayException(body)
         in 500..599 -> DiscordInternalServerException(body)

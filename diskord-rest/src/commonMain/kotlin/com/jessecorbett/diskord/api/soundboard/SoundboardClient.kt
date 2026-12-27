@@ -4,6 +4,7 @@ import com.jessecorbett.diskord.internal.client.RestClient
 import com.jessecorbett.diskord.util.DiskordInternals
 import io.ktor.client.call.*
 import io.ktor.client.request.*
+import io.ktor.http.encodeURLParameter
 
 /**
  * A REST client for Discord Soundboard endpoints.
@@ -26,7 +27,7 @@ public class SoundboardClient(client: RestClient) : RestClient by client {
      * @param sound The sound payload to play.
      */
     public suspend fun sendSound(channelId: String, sound: SendSoundboardSound) {
-        POST("/channels/$channelId/send-soundboard-sound") { setBody(sound) }.body<Unit>()
+        POST("/channels/$channelId/send-soundboard-sound", omitNulls = true) { setBody(sound) }.body<Unit>()
     }
 
     /**
@@ -60,8 +61,8 @@ public class SoundboardClient(client: RestClient) : RestClient by client {
         guildId: String,
         sound: CreateGuildSoundboardSound,
         reason: String? = null
-    ): SoundboardSound = POST("/guilds/$guildId/soundboard-sounds") {
-        if (reason != null) header("X-Audit-Log-Reason", reason)
+    ): SoundboardSound = POST("/guilds/$guildId/soundboard-sounds", omitNulls = true) {
+        if (reason != null) header("X-Audit-Log-Reason", reason.encodeURLParameter(spaceToPlus = false))
         setBody(sound)
     }.body()
 
@@ -79,8 +80,8 @@ public class SoundboardClient(client: RestClient) : RestClient by client {
         soundId: String,
         sound: ModifyGuildSoundboardSound,
         reason: String? = null
-    ): SoundboardSound = PATCH("/guilds/$guildId/soundboard-sounds/$soundId") {
-        if (reason != null) header("X-Audit-Log-Reason", reason)
+    ): SoundboardSound = PATCH("/guilds/$guildId/soundboard-sounds/$soundId", omitNulls = true) {
+        if (reason != null) header("X-Audit-Log-Reason", reason.encodeURLParameter(spaceToPlus = false))
         setBody(sound)
     }.body()
 
@@ -97,7 +98,7 @@ public class SoundboardClient(client: RestClient) : RestClient by client {
         reason: String? = null
     ) {
         DELETE("/guilds/$guildId/soundboard-sounds/$soundId") {
-            if (reason != null) header("X-Audit-Log-Reason", reason)
+            if (reason != null) header("X-Audit-Log-Reason", reason.encodeURLParameter(spaceToPlus = false))
         }.body<Unit>()
     }
 }

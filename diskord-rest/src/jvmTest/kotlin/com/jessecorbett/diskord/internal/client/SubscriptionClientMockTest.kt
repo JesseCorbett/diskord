@@ -113,4 +113,39 @@ class SubscriptionClientMockTest {
         assertEquals("/api/v10/skus/sku_789/subscriptions", requestedPath)
         assertEquals(1, subs.size)
     }
+
+    @Test
+    fun testGetEntitlementAndExcludeDeletedQuery() = runTest {
+        val sampleEntitlementJson = """
+            {
+                "id": "ent_1",
+                "sku_id": "sku_789",
+                "application_id": "app_001",
+                "type": 8,
+                "deleted": false
+            }
+        """.trimIndent()
+        var requestedPath: String? = null
+
+        val engine = MockEngine { request ->
+            requestedPath = request.url.fullPath
+            val body = if (request.url.encodedPath.endsWith("/ent_1")) sampleEntitlementJson else "[$sampleEntitlementJson]"
+            respond(
+                content = body,
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, "application/json")
+            )
+        }
+
+        val restClient = DefaultRestClient(DiscordUserType.BOT, "token", engine = engine)
+        val entitlementClient = EntitlementClient("app_001", restClient)
+
+        val single = entitlementClient.getEntitlement("ent_1")
+        assertEquals("/api/v10/applications/app_001/entitlements/ent_1", requestedPath)
+        assertEquals("ent_1", single.id)
+
+        val list = entitlementClient.getEntitlements(excludeEnded = true, excludeDeleted = false)
+        assertEquals("/api/v10/applications/app_001/entitlements?exclude_ended=true&exclude_deleted=false", requestedPath)
+        assertEquals(1, list.size)
+    }
 }

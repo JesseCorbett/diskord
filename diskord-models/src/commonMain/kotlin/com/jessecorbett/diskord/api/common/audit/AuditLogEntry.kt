@@ -20,7 +20,7 @@ public sealed class AuditLogEntry {
 public data class GuildUpdateEntry(
     @SerialName("id") public override val id: String,
     @SerialName("target_id") public override val targetId: String?,
-    @SerialName("changes") public override val changes: List<AuditLogChange>,
+    @SerialName("changes") public override val changes: List<AuditLogChange> = emptyList(),
     @SerialName("user_id") public override val userId: String? = null,
     @SerialName("reason") public override val reason: String? = null
 ) : AuditLogEntry()
@@ -30,7 +30,7 @@ public data class GuildUpdateEntry(
 public data class ChannelCreateEntry(
     @SerialName("id") public override val id: String,
     @SerialName("target_id") public override val targetId: String?,
-    @SerialName("changes") public override val changes: List<AuditLogChange>,
+    @SerialName("changes") public override val changes: List<AuditLogChange> = emptyList(),
     @SerialName("user_id") public override val userId: String? = null,
     @SerialName("reason") public override val reason: String? = null
 ) : AuditLogEntry()
@@ -40,7 +40,7 @@ public data class ChannelCreateEntry(
 public data class ChannelUpdateEntry(
     @SerialName("id") public override val id: String,
     @SerialName("target_id") public override val targetId: String?,
-    @SerialName("changes") public override val changes: List<AuditLogChange>,
+    @SerialName("changes") public override val changes: List<AuditLogChange> = emptyList(),
     @SerialName("user_id") public override val userId: String? = null,
     @SerialName("reason") public override val reason: String? = null
 ) : AuditLogEntry()
@@ -50,7 +50,7 @@ public data class ChannelUpdateEntry(
 public data class ChannelDeleteEntry(
     @SerialName("id") public override val id: String,
     @SerialName("target_id") public override val targetId: String?,
-    @SerialName("changes") public override val changes: List<AuditLogChange>,
+    @SerialName("changes") public override val changes: List<AuditLogChange> = emptyList(),
     @SerialName("user_id") public override val userId: String? = null,
     @SerialName("reason") public override val reason: String? = null
 ) : AuditLogEntry()
@@ -60,10 +60,10 @@ public data class ChannelDeleteEntry(
 public data class ChannelOverwriteCreateEntry(
     @SerialName("id") public override val id: String,
     @SerialName("target_id") public override val targetId: String?,
-    @SerialName("changes") public override val changes: List<AuditLogChange>,
+    @SerialName("changes") public override val changes: List<AuditLogChange> = emptyList(),
     @SerialName("user_id") public override val userId: String? = null,
     @SerialName("reason") public override val reason: String? = null,
-    @SerialName("options") public val options: Options
+    @SerialName("options") public val options: Options? = null
 ) : AuditLogEntry() {
     @Serializable
     public data class Options(
@@ -78,10 +78,10 @@ public data class ChannelOverwriteCreateEntry(
 public data class ChannelOverwriteUpdateEntry(
     @SerialName("id") public override val id: String,
     @SerialName("target_id") public override val targetId: String?,
-    @SerialName("changes") public override val changes: List<AuditLogChange>,
+    @SerialName("changes") public override val changes: List<AuditLogChange> = emptyList(),
     @SerialName("user_id") public override val userId: String? = null,
     @SerialName("reason") public override val reason: String? = null,
-    @SerialName("options") public val options: Options
+    @SerialName("options") public val options: Options? = null
 ) : AuditLogEntry() {
     @Serializable
     public data class Options(
@@ -96,10 +96,10 @@ public data class ChannelOverwriteUpdateEntry(
 public data class ChannelOverwriteDeleteEntry(
     @SerialName("id") public override val id: String,
     @SerialName("target_id") public override val targetId: String?,
-    @SerialName("changes") public override val changes: List<AuditLogChange>,
+    @SerialName("changes") public override val changes: List<AuditLogChange> = emptyList(),
     @SerialName("user_id") public override val userId: String? = null,
     @SerialName("reason") public override val reason: String? = null,
-    @SerialName("options") public val options: Options
+    @SerialName("options") public val options: Options? = null
 ) : AuditLogEntry() {
     @Serializable
     public data class Options(
@@ -110,24 +110,46 @@ public data class ChannelOverwriteDeleteEntry(
 }
 
 @Serializable
+@SerialName("16")
+public data class ChannelPositionUpdateEntry(
+    @SerialName("id") public override val id: String,
+    @SerialName("target_id") public override val targetId: String? = null,
+    @SerialName("changes") public override val changes: List<AuditLogChange> = emptyList(),
+    @SerialName("user_id") public override val userId: String? = null,
+    @SerialName("reason") public override val reason: String? = null,
+    @SerialName("options") public val options: Options? = null
+) : AuditLogEntry() {
+    @Serializable
+    public data class Options(
+        @SerialName("count") val count: String? = null
+    )
+}
+
+@Serializable
 @SerialName("20")
 public data class MemberKickEntry(
     @SerialName("id") public override val id: String,
     @SerialName("target_id") public override val targetId: String?,
-    @SerialName("changes") public override val changes: List<AuditLogChange>,
+    @SerialName("changes") public override val changes: List<AuditLogChange> = emptyList(),
     @SerialName("user_id") public override val userId: String? = null,
-    @SerialName("reason") public override val reason: String? = null
-) : AuditLogEntry()
+    @SerialName("reason") public override val reason: String? = null,
+    @SerialName("options") public val options: Options? = null
+) : AuditLogEntry() {
+    @Serializable
+    public data class Options(
+        @SerialName("integration_type") val integrationType: String? = null
+    )
+}
 
 @Serializable
 @SerialName("21")
 public data class MemberPruneEntry(
     @SerialName("id") public override val id: String,
     @SerialName("target_id") public override val targetId: String?,
-    @SerialName("changes") public override val changes: List<AuditLogChange>,
+    @SerialName("changes") public override val changes: List<AuditLogChange> = emptyList(),
     @SerialName("user_id") public override val userId: String? = null,
     @SerialName("reason") public override val reason: String? = null,
-    @SerialName("options") public val options: Options
+    @SerialName("options") public val options: Options? = null
 ) : AuditLogEntry() {
     @Serializable
     public data class Options(
@@ -141,7 +163,7 @@ public data class MemberPruneEntry(
 public data class MemberBanAddEntry(
     @SerialName("id") public override val id: String,
     @SerialName("target_id") public override val targetId: String?,
-    @SerialName("changes") public override val changes: List<AuditLogChange>,
+    @SerialName("changes") public override val changes: List<AuditLogChange> = emptyList(),
     @SerialName("user_id") public override val userId: String? = null,
     @SerialName("reason") public override val reason: String? = null
 ) : AuditLogEntry()
@@ -151,7 +173,7 @@ public data class MemberBanAddEntry(
 public data class MemberBanRemoveEntry(
     @SerialName("id") public override val id: String,
     @SerialName("target_id") public override val targetId: String?,
-    @SerialName("changes") public override val changes: List<AuditLogChange>,
+    @SerialName("changes") public override val changes: List<AuditLogChange> = emptyList(),
     @SerialName("user_id") public override val userId: String? = null,
     @SerialName("reason") public override val reason: String? = null
 ) : AuditLogEntry()
@@ -161,7 +183,7 @@ public data class MemberBanRemoveEntry(
 public data class MemberUpdateEntry(
     @SerialName("id") public override val id: String,
     @SerialName("target_id") public override val targetId: String?,
-    @SerialName("changes") public override val changes: List<AuditLogChange>,
+    @SerialName("changes") public override val changes: List<AuditLogChange> = emptyList(),
     @SerialName("user_id") public override val userId: String? = null,
     @SerialName("reason") public override val reason: String? = null
 ) : AuditLogEntry()
@@ -171,20 +193,26 @@ public data class MemberUpdateEntry(
 public data class MemberRoleUpdateEntry(
     @SerialName("id") public override val id: String,
     @SerialName("target_id") public override val targetId: String?,
-    @SerialName("changes") public override val changes: List<AuditLogChange>,
+    @SerialName("changes") public override val changes: List<AuditLogChange> = emptyList(),
     @SerialName("user_id") public override val userId: String? = null,
-    @SerialName("reason") public override val reason: String? = null
-) : AuditLogEntry()
+    @SerialName("reason") public override val reason: String? = null,
+    @SerialName("options") public val options: Options? = null
+) : AuditLogEntry() {
+    @Serializable
+    public data class Options(
+        @SerialName("integration_type") val integrationType: String? = null
+    )
+}
 
 @Serializable
 @SerialName("26")
 public data class MemberMoveEntry(
     @SerialName("id") public override val id: String,
     @SerialName("target_id") public override val targetId: String?,
-    @SerialName("changes") public override val changes: List<AuditLogChange>,
+    @SerialName("changes") public override val changes: List<AuditLogChange> = emptyList(),
     @SerialName("user_id") public override val userId: String? = null,
     @SerialName("reason") public override val reason: String? = null,
-    @SerialName("options") public val options: Options
+    @SerialName("options") public val options: Options? = null
 ) : AuditLogEntry() {
     @Serializable
     public data class Options(
@@ -198,10 +226,10 @@ public data class MemberMoveEntry(
 public data class MemberDisconnectEntry(
     @SerialName("id") public override val id: String,
     @SerialName("target_id") public override val targetId: String?,
-    @SerialName("changes") public override val changes: List<AuditLogChange>,
+    @SerialName("changes") public override val changes: List<AuditLogChange> = emptyList(),
     @SerialName("user_id") public override val userId: String? = null,
     @SerialName("reason") public override val reason: String? = null,
-    @SerialName("options") public val options: Options
+    @SerialName("options") public val options: Options? = null
 ) : AuditLogEntry() {
     @Serializable
     public data class Options(
@@ -214,7 +242,7 @@ public data class MemberDisconnectEntry(
 public data class BotAddEntry(
     @SerialName("id") public override val id: String,
     @SerialName("target_id") public override val targetId: String?,
-    @SerialName("changes") public override val changes: List<AuditLogChange>,
+    @SerialName("changes") public override val changes: List<AuditLogChange> = emptyList(),
     @SerialName("user_id") public override val userId: String? = null,
     @SerialName("reason") public override val reason: String? = null
 ) : AuditLogEntry()
@@ -224,7 +252,7 @@ public data class BotAddEntry(
 public data class RoleCreateEntry(
     @SerialName("id") public override val id: String,
     @SerialName("target_id") public override val targetId: String?,
-    @SerialName("changes") public override val changes: List<AuditLogChange>,
+    @SerialName("changes") public override val changes: List<AuditLogChange> = emptyList(),
     @SerialName("user_id") public override val userId: String? = null,
     @SerialName("reason") public override val reason: String? = null
 ) : AuditLogEntry()
@@ -234,7 +262,7 @@ public data class RoleCreateEntry(
 public data class RoleUpdateEntry(
     @SerialName("id") public override val id: String,
     @SerialName("target_id") public override val targetId: String?,
-    @SerialName("changes") public override val changes: List<AuditLogChange>,
+    @SerialName("changes") public override val changes: List<AuditLogChange> = emptyList(),
     @SerialName("user_id") public override val userId: String? = null,
     @SerialName("reason") public override val reason: String? = null
 ) : AuditLogEntry()
@@ -244,17 +272,33 @@ public data class RoleUpdateEntry(
 public data class RoleDeleteEntry(
     @SerialName("id") public override val id: String,
     @SerialName("target_id") public override val targetId: String?,
-    @SerialName("changes") public override val changes: List<AuditLogChange>,
+    @SerialName("changes") public override val changes: List<AuditLogChange> = emptyList(),
     @SerialName("user_id") public override val userId: String? = null,
     @SerialName("reason") public override val reason: String? = null
 ) : AuditLogEntry()
+
+@Serializable
+@SerialName("33")
+public data class RolePositionUpdateEntry(
+    @SerialName("id") public override val id: String,
+    @SerialName("target_id") public override val targetId: String? = null,
+    @SerialName("changes") public override val changes: List<AuditLogChange> = emptyList(),
+    @SerialName("user_id") public override val userId: String? = null,
+    @SerialName("reason") public override val reason: String? = null,
+    @SerialName("options") public val options: Options? = null
+) : AuditLogEntry() {
+    @Serializable
+    public data class Options(
+        @SerialName("count") val count: String? = null
+    )
+}
 
 @Serializable
 @SerialName("40")
 public data class InviteCreateEntry(
     @SerialName("id") public override val id: String,
     @SerialName("target_id") public override val targetId: String?,
-    @SerialName("changes") public override val changes: List<AuditLogChange>,
+    @SerialName("changes") public override val changes: List<AuditLogChange> = emptyList(),
     @SerialName("user_id") public override val userId: String? = null,
     @SerialName("reason") public override val reason: String? = null
 ) : AuditLogEntry()
@@ -264,7 +308,7 @@ public data class InviteCreateEntry(
 public data class InviteUpdateEntry(
     @SerialName("id") public override val id: String,
     @SerialName("target_id") public override val targetId: String?,
-    @SerialName("changes") public override val changes: List<AuditLogChange>,
+    @SerialName("changes") public override val changes: List<AuditLogChange> = emptyList(),
     @SerialName("user_id") public override val userId: String? = null,
     @SerialName("reason") public override val reason: String? = null
 ) : AuditLogEntry()
@@ -274,7 +318,7 @@ public data class InviteUpdateEntry(
 public data class InviteDeleteEntry(
     @SerialName("id") public override val id: String,
     @SerialName("target_id") public override val targetId: String?,
-    @SerialName("changes") public override val changes: List<AuditLogChange>,
+    @SerialName("changes") public override val changes: List<AuditLogChange> = emptyList(),
     @SerialName("user_id") public override val userId: String? = null,
     @SerialName("reason") public override val reason: String? = null
 ) : AuditLogEntry()
@@ -284,7 +328,7 @@ public data class InviteDeleteEntry(
 public data class WebhookCreateEntry(
     @SerialName("id") public override val id: String,
     @SerialName("target_id") public override val targetId: String?,
-    @SerialName("changes") public override val changes: List<AuditLogChange>,
+    @SerialName("changes") public override val changes: List<AuditLogChange> = emptyList(),
     @SerialName("user_id") public override val userId: String? = null,
     @SerialName("reason") public override val reason: String? = null
 ) : AuditLogEntry()
@@ -294,7 +338,7 @@ public data class WebhookCreateEntry(
 public data class WebhookUpdateEntry(
     @SerialName("id") public override val id: String,
     @SerialName("target_id") public override val targetId: String?,
-    @SerialName("changes") public override val changes: List<AuditLogChange>,
+    @SerialName("changes") public override val changes: List<AuditLogChange> = emptyList(),
     @SerialName("user_id") public override val userId: String? = null,
     @SerialName("reason") public override val reason: String? = null
 ) : AuditLogEntry()
@@ -304,7 +348,7 @@ public data class WebhookUpdateEntry(
 public data class WebhookDeleteEntry(
     @SerialName("id") public override val id: String,
     @SerialName("target_id") public override val targetId: String?,
-    @SerialName("changes") public override val changes: List<AuditLogChange>,
+    @SerialName("changes") public override val changes: List<AuditLogChange> = emptyList(),
     @SerialName("user_id") public override val userId: String? = null,
     @SerialName("reason") public override val reason: String? = null
 ) : AuditLogEntry()
@@ -314,7 +358,7 @@ public data class WebhookDeleteEntry(
 public data class EmojiCreateEntry(
     @SerialName("id") public override val id: String,
     @SerialName("target_id") public override val targetId: String?,
-    @SerialName("changes") public override val changes: List<AuditLogChange>,
+    @SerialName("changes") public override val changes: List<AuditLogChange> = emptyList(),
     @SerialName("user_id") public override val userId: String? = null,
     @SerialName("reason") public override val reason: String? = null
 ) : AuditLogEntry()
@@ -324,7 +368,7 @@ public data class EmojiCreateEntry(
 public data class EmojiUpdateEntry(
     @SerialName("id") public override val id: String,
     @SerialName("target_id") public override val targetId: String?,
-    @SerialName("changes") public override val changes: List<AuditLogChange>,
+    @SerialName("changes") public override val changes: List<AuditLogChange> = emptyList(),
     @SerialName("user_id") public override val userId: String? = null,
     @SerialName("reason") public override val reason: String? = null
 ) : AuditLogEntry()
@@ -334,7 +378,7 @@ public data class EmojiUpdateEntry(
 public data class EmojiDeleteEntry(
     @SerialName("id") public override val id: String,
     @SerialName("target_id") public override val targetId: String?,
-    @SerialName("changes") public override val changes: List<AuditLogChange>,
+    @SerialName("changes") public override val changes: List<AuditLogChange> = emptyList(),
     @SerialName("user_id") public override val userId: String? = null,
     @SerialName("reason") public override val reason: String? = null
 ) : AuditLogEntry()
@@ -344,10 +388,10 @@ public data class EmojiDeleteEntry(
 public data class MessageDeleteEntry(
     @SerialName("id") public override val id: String,
     @SerialName("target_id") public override val targetId: String?,
-    @SerialName("changes") public override val changes: List<AuditLogChange>,
+    @SerialName("changes") public override val changes: List<AuditLogChange> = emptyList(),
     @SerialName("user_id") public override val userId: String? = null,
     @SerialName("reason") public override val reason: String? = null,
-    @SerialName("options") public val options: Options
+    @SerialName("options") public val options: Options? = null
 ) : AuditLogEntry() {
     @Serializable
     public data class Options(
@@ -361,10 +405,10 @@ public data class MessageDeleteEntry(
 public data class MessageBulkDeleteEntry(
     @SerialName("id") public override val id: String,
     @SerialName("target_id") public override val targetId: String?,
-    @SerialName("changes") public override val changes: List<AuditLogChange>,
+    @SerialName("changes") public override val changes: List<AuditLogChange> = emptyList(),
     @SerialName("user_id") public override val userId: String? = null,
     @SerialName("reason") public override val reason: String? = null,
-    @SerialName("options") public val options: Options
+    @SerialName("options") public val options: Options? = null
 ) : AuditLogEntry() {
     @Serializable
     public data class Options(
@@ -377,10 +421,10 @@ public data class MessageBulkDeleteEntry(
 public data class MessagePinEntry(
     @SerialName("id") public override val id: String,
     @SerialName("target_id") public override val targetId: String?,
-    @SerialName("changes") public override val changes: List<AuditLogChange>,
+    @SerialName("changes") public override val changes: List<AuditLogChange> = emptyList(),
     @SerialName("user_id") public override val userId: String? = null,
     @SerialName("reason") public override val reason: String? = null,
-    @SerialName("options") public val options: Options
+    @SerialName("options") public val options: Options? = null
 ) : AuditLogEntry() {
     @Serializable
     public data class Options(
@@ -394,10 +438,10 @@ public data class MessagePinEntry(
 public data class MessageUnpinEntry(
     @SerialName("id") public override val id: String,
     @SerialName("target_id") public override val targetId: String?,
-    @SerialName("changes") public override val changes: List<AuditLogChange>,
+    @SerialName("changes") public override val changes: List<AuditLogChange> = emptyList(),
     @SerialName("user_id") public override val userId: String? = null,
     @SerialName("reason") public override val reason: String? = null,
-    @SerialName("options") public val options: Options
+    @SerialName("options") public val options: Options? = null
 ) : AuditLogEntry() {
     @Serializable
     public data class Options(
@@ -411,7 +455,7 @@ public data class MessageUnpinEntry(
 public data class IntegrationCreateEntry(
     @SerialName("id") public override val id: String,
     @SerialName("target_id") public override val targetId: String?,
-    @SerialName("changes") public override val changes: List<AuditLogChange>,
+    @SerialName("changes") public override val changes: List<AuditLogChange> = emptyList(),
     @SerialName("user_id") public override val userId: String? = null,
     @SerialName("reason") public override val reason: String? = null
 ) : AuditLogEntry()
@@ -421,7 +465,7 @@ public data class IntegrationCreateEntry(
 public data class IntegrationUpdateEntry(
     @SerialName("id") public override val id: String,
     @SerialName("target_id") public override val targetId: String?,
-    @SerialName("changes") public override val changes: List<AuditLogChange>,
+    @SerialName("changes") public override val changes: List<AuditLogChange> = emptyList(),
     @SerialName("user_id") public override val userId: String? = null,
     @SerialName("reason") public override val reason: String? = null
 ) : AuditLogEntry()
@@ -431,7 +475,7 @@ public data class IntegrationUpdateEntry(
 public data class IntegrationDeleteEntry(
     @SerialName("id") public override val id: String,
     @SerialName("target_id") public override val targetId: String?,
-    @SerialName("changes") public override val changes: List<AuditLogChange>,
+    @SerialName("changes") public override val changes: List<AuditLogChange> = emptyList(),
     @SerialName("user_id") public override val userId: String? = null,
     @SerialName("reason") public override val reason: String? = null
 ) : AuditLogEntry()
@@ -441,37 +485,55 @@ public data class IntegrationDeleteEntry(
 public data class StageInstanceCreateEntry(
     @SerialName("id") public override val id: String,
     @SerialName("target_id") public override val targetId: String?,
-    @SerialName("changes") public override val changes: List<AuditLogChange>,
+    @SerialName("changes") public override val changes: List<AuditLogChange> = emptyList(),
     @SerialName("user_id") public override val userId: String? = null,
-    @SerialName("reason") public override val reason: String? = null
-) : AuditLogEntry()
+    @SerialName("reason") public override val reason: String? = null,
+    @SerialName("options") public val options: Options? = null
+) : AuditLogEntry() {
+    @Serializable
+    public data class Options(
+        @SerialName("channel_id") val channelId: String? = null
+    )
+}
 
 @Serializable
 @SerialName("84")
 public data class StageInstanceUpdateEntry(
     @SerialName("id") public override val id: String,
     @SerialName("target_id") public override val targetId: String?,
-    @SerialName("changes") public override val changes: List<AuditLogChange>,
+    @SerialName("changes") public override val changes: List<AuditLogChange> = emptyList(),
     @SerialName("user_id") public override val userId: String? = null,
-    @SerialName("reason") public override val reason: String? = null
-) : AuditLogEntry()
+    @SerialName("reason") public override val reason: String? = null,
+    @SerialName("options") public val options: Options? = null
+) : AuditLogEntry() {
+    @Serializable
+    public data class Options(
+        @SerialName("channel_id") val channelId: String? = null
+    )
+}
 
 @Serializable
 @SerialName("85")
 public data class StageInstanceDeleteEntry(
     @SerialName("id") public override val id: String,
     @SerialName("target_id") public override val targetId: String?,
-    @SerialName("changes") public override val changes: List<AuditLogChange>,
+    @SerialName("changes") public override val changes: List<AuditLogChange> = emptyList(),
     @SerialName("user_id") public override val userId: String? = null,
-    @SerialName("reason") public override val reason: String? = null
-) : AuditLogEntry()
+    @SerialName("reason") public override val reason: String? = null,
+    @SerialName("options") public val options: Options? = null
+) : AuditLogEntry() {
+    @Serializable
+    public data class Options(
+        @SerialName("channel_id") val channelId: String? = null
+    )
+}
 
 @Serializable
 @SerialName("90")
 public data class StickerCreateEntry(
     @SerialName("id") public override val id: String,
     @SerialName("target_id") public override val targetId: String?,
-    @SerialName("changes") public override val changes: List<AuditLogChange>,
+    @SerialName("changes") public override val changes: List<AuditLogChange> = emptyList(),
     @SerialName("user_id") public override val userId: String? = null,
     @SerialName("reason") public override val reason: String? = null
 ) : AuditLogEntry()
@@ -481,7 +543,7 @@ public data class StickerCreateEntry(
 public data class StickerUpdateEntry(
     @SerialName("id") public override val id: String,
     @SerialName("target_id") public override val targetId: String?,
-    @SerialName("changes") public override val changes: List<AuditLogChange>,
+    @SerialName("changes") public override val changes: List<AuditLogChange> = emptyList(),
     @SerialName("user_id") public override val userId: String? = null,
     @SerialName("reason") public override val reason: String? = null
 ) : AuditLogEntry()
@@ -491,7 +553,7 @@ public data class StickerUpdateEntry(
 public data class StickerDeleteEntry(
     @SerialName("id") public override val id: String,
     @SerialName("target_id") public override val targetId: String?,
-    @SerialName("changes") public override val changes: List<AuditLogChange>,
+    @SerialName("changes") public override val changes: List<AuditLogChange> = emptyList(),
     @SerialName("user_id") public override val userId: String? = null,
     @SerialName("reason") public override val reason: String? = null
 ) : AuditLogEntry()
@@ -501,7 +563,7 @@ public data class StickerDeleteEntry(
 public data class GuildScheduledEventCreateEntry(
     @SerialName("id") public override val id: String,
     @SerialName("target_id") public override val targetId: String?,
-    @SerialName("changes") public override val changes: List<AuditLogChange>,
+    @SerialName("changes") public override val changes: List<AuditLogChange> = emptyList(),
     @SerialName("user_id") public override val userId: String? = null,
     @SerialName("reason") public override val reason: String? = null
 ) : AuditLogEntry()
@@ -511,7 +573,7 @@ public data class GuildScheduledEventCreateEntry(
 public data class GuildScheduledEventUpdateEntry(
     @SerialName("id") public override val id: String,
     @SerialName("target_id") public override val targetId: String?,
-    @SerialName("changes") public override val changes: List<AuditLogChange>,
+    @SerialName("changes") public override val changes: List<AuditLogChange> = emptyList(),
     @SerialName("user_id") public override val userId: String? = null,
     @SerialName("reason") public override val reason: String? = null
 ) : AuditLogEntry()
@@ -521,7 +583,7 @@ public data class GuildScheduledEventUpdateEntry(
 public data class GuildScheduledEventDeleteEntry(
     @SerialName("id") public override val id: String,
     @SerialName("target_id") public override val targetId: String?,
-    @SerialName("changes") public override val changes: List<AuditLogChange>,
+    @SerialName("changes") public override val changes: List<AuditLogChange> = emptyList(),
     @SerialName("user_id") public override val userId: String? = null,
     @SerialName("reason") public override val reason: String? = null
 ) : AuditLogEntry()
@@ -531,7 +593,7 @@ public data class GuildScheduledEventDeleteEntry(
 public data class ThreadCreateEntry(
     @SerialName("id") public override val id: String,
     @SerialName("target_id") public override val targetId: String?,
-    @SerialName("changes") public override val changes: List<AuditLogChange>,
+    @SerialName("changes") public override val changes: List<AuditLogChange> = emptyList(),
     @SerialName("user_id") public override val userId: String? = null,
     @SerialName("reason") public override val reason: String? = null
 ) : AuditLogEntry()
@@ -541,7 +603,7 @@ public data class ThreadCreateEntry(
 public data class ThreadUpdateEntry(
     @SerialName("id") public override val id: String,
     @SerialName("target_id") public override val targetId: String?,
-    @SerialName("changes") public override val changes: List<AuditLogChange>,
+    @SerialName("changes") public override val changes: List<AuditLogChange> = emptyList(),
     @SerialName("user_id") public override val userId: String? = null,
     @SerialName("reason") public override val reason: String? = null
 ) : AuditLogEntry()
@@ -551,7 +613,7 @@ public data class ThreadUpdateEntry(
 public data class ThreadDeleteEntry(
     @SerialName("id") public override val id: String,
     @SerialName("target_id") public override val targetId: String?,
-    @SerialName("changes") public override val changes: List<AuditLogChange>,
+    @SerialName("changes") public override val changes: List<AuditLogChange> = emptyList(),
     @SerialName("user_id") public override val userId: String? = null,
     @SerialName("reason") public override val reason: String? = null
 ) : AuditLogEntry()
@@ -561,17 +623,23 @@ public data class ThreadDeleteEntry(
 public data class ApplicationCommandPermissionsUpdateEntry(
     @SerialName("id") public override val id: String,
     @SerialName("target_id") public override val targetId: String?,
-    @SerialName("changes") public override val changes: List<AuditLogChange>,
+    @SerialName("changes") public override val changes: List<AuditLogChange> = emptyList(),
     @SerialName("user_id") public override val userId: String? = null,
-    @SerialName("reason") public override val reason: String? = null
-) : AuditLogEntry()
+    @SerialName("reason") public override val reason: String? = null,
+    @SerialName("options") public val options: Options? = null
+) : AuditLogEntry() {
+    @Serializable
+    public data class Options(
+        @SerialName("application_id") val applicationId: String? = null
+    )
+}
 
 @Serializable
 @SerialName("130")
 public data class SoundboardSoundCreateEntry(
     @SerialName("id") public override val id: String,
     @SerialName("target_id") public override val targetId: String?,
-    @SerialName("changes") public override val changes: List<AuditLogChange>,
+    @SerialName("changes") public override val changes: List<AuditLogChange> = emptyList(),
     @SerialName("user_id") public override val userId: String? = null,
     @SerialName("reason") public override val reason: String? = null
 ) : AuditLogEntry()
@@ -581,7 +649,7 @@ public data class SoundboardSoundCreateEntry(
 public data class SoundboardSoundUpdateEntry(
     @SerialName("id") public override val id: String,
     @SerialName("target_id") public override val targetId: String?,
-    @SerialName("changes") public override val changes: List<AuditLogChange>,
+    @SerialName("changes") public override val changes: List<AuditLogChange> = emptyList(),
     @SerialName("user_id") public override val userId: String? = null,
     @SerialName("reason") public override val reason: String? = null
 ) : AuditLogEntry()
@@ -591,7 +659,7 @@ public data class SoundboardSoundUpdateEntry(
 public data class SoundboardSoundDeleteEntry(
     @SerialName("id") public override val id: String,
     @SerialName("target_id") public override val targetId: String?,
-    @SerialName("changes") public override val changes: List<AuditLogChange>,
+    @SerialName("changes") public override val changes: List<AuditLogChange> = emptyList(),
     @SerialName("user_id") public override val userId: String? = null,
     @SerialName("reason") public override val reason: String? = null
 ) : AuditLogEntry()
@@ -601,7 +669,7 @@ public data class SoundboardSoundDeleteEntry(
 public data class AutoModerationRuleCreateEntry(
     @SerialName("id") public override val id: String,
     @SerialName("target_id") public override val targetId: String?,
-    @SerialName("changes") public override val changes: List<AuditLogChange>,
+    @SerialName("changes") public override val changes: List<AuditLogChange> = emptyList(),
     @SerialName("user_id") public override val userId: String? = null,
     @SerialName("reason") public override val reason: String? = null
 ) : AuditLogEntry()
@@ -611,7 +679,7 @@ public data class AutoModerationRuleCreateEntry(
 public data class AutoModerationRuleUpdateEntry(
     @SerialName("id") public override val id: String,
     @SerialName("target_id") public override val targetId: String?,
-    @SerialName("changes") public override val changes: List<AuditLogChange>,
+    @SerialName("changes") public override val changes: List<AuditLogChange> = emptyList(),
     @SerialName("user_id") public override val userId: String? = null,
     @SerialName("reason") public override val reason: String? = null
 ) : AuditLogEntry()
@@ -621,7 +689,7 @@ public data class AutoModerationRuleUpdateEntry(
 public data class AutoModerationRuleDeleteEntry(
     @SerialName("id") public override val id: String,
     @SerialName("target_id") public override val targetId: String?,
-    @SerialName("changes") public override val changes: List<AuditLogChange>,
+    @SerialName("changes") public override val changes: List<AuditLogChange> = emptyList(),
     @SerialName("user_id") public override val userId: String? = null,
     @SerialName("reason") public override val reason: String? = null
 ) : AuditLogEntry()
@@ -631,47 +699,79 @@ public data class AutoModerationRuleDeleteEntry(
 public data class AutoModerationBlockMessageEntry(
     @SerialName("id") public override val id: String,
     @SerialName("target_id") public override val targetId: String?,
-    @SerialName("changes") public override val changes: List<AuditLogChange>,
+    @SerialName("changes") public override val changes: List<AuditLogChange> = emptyList(),
     @SerialName("user_id") public override val userId: String? = null,
-    @SerialName("reason") public override val reason: String? = null
-) : AuditLogEntry()
+    @SerialName("reason") public override val reason: String? = null,
+    @SerialName("options") public val options: Options? = null
+) : AuditLogEntry() {
+    @Serializable
+    public data class Options(
+        @SerialName("auto_moderation_rule_name") val autoModerationRuleName: String? = null,
+        @SerialName("auto_moderation_rule_trigger_type") val autoModerationRuleTriggerType: String? = null,
+        @SerialName("channel_id") val channelId: String? = null
+    )
+}
 
 @Serializable
 @SerialName("144")
 public data class AutoModerationFlagToChannelEntry(
     @SerialName("id") public override val id: String,
     @SerialName("target_id") public override val targetId: String?,
-    @SerialName("changes") public override val changes: List<AuditLogChange>,
+    @SerialName("changes") public override val changes: List<AuditLogChange> = emptyList(),
     @SerialName("user_id") public override val userId: String? = null,
-    @SerialName("reason") public override val reason: String? = null
-) : AuditLogEntry()
+    @SerialName("reason") public override val reason: String? = null,
+    @SerialName("options") public val options: Options? = null
+) : AuditLogEntry() {
+    @Serializable
+    public data class Options(
+        @SerialName("auto_moderation_rule_name") val autoModerationRuleName: String? = null,
+        @SerialName("auto_moderation_rule_trigger_type") val autoModerationRuleTriggerType: String? = null,
+        @SerialName("channel_id") val channelId: String? = null
+    )
+}
 
 @Serializable
 @SerialName("145")
 public data class AutoModerationUserCommunicationDisabledEntry(
     @SerialName("id") public override val id: String,
     @SerialName("target_id") public override val targetId: String?,
-    @SerialName("changes") public override val changes: List<AuditLogChange>,
+    @SerialName("changes") public override val changes: List<AuditLogChange> = emptyList(),
     @SerialName("user_id") public override val userId: String? = null,
-    @SerialName("reason") public override val reason: String? = null
-) : AuditLogEntry()
+    @SerialName("reason") public override val reason: String? = null,
+    @SerialName("options") public val options: Options? = null
+) : AuditLogEntry() {
+    @Serializable
+    public data class Options(
+        @SerialName("auto_moderation_rule_name") val autoModerationRuleName: String? = null,
+        @SerialName("auto_moderation_rule_trigger_type") val autoModerationRuleTriggerType: String? = null,
+        @SerialName("channel_id") val channelId: String? = null
+    )
+}
 
 @Serializable
 @SerialName("146")
 public data class AutoModerationQuarantineUserEntry(
     @SerialName("id") public override val id: String,
     @SerialName("target_id") public override val targetId: String?,
-    @SerialName("changes") public override val changes: List<AuditLogChange>,
+    @SerialName("changes") public override val changes: List<AuditLogChange> = emptyList(),
     @SerialName("user_id") public override val userId: String? = null,
-    @SerialName("reason") public override val reason: String? = null
-) : AuditLogEntry()
+    @SerialName("reason") public override val reason: String? = null,
+    @SerialName("options") public val options: Options? = null
+) : AuditLogEntry() {
+    @Serializable
+    public data class Options(
+        @SerialName("auto_moderation_rule_name") val autoModerationRuleName: String? = null,
+        @SerialName("auto_moderation_rule_trigger_type") val autoModerationRuleTriggerType: String? = null,
+        @SerialName("channel_id") val channelId: String? = null
+    )
+}
 
 @Serializable
 @SerialName("150")
 public data class CreatorMonetizationRequestCreatedEntry(
     @SerialName("id") public override val id: String,
     @SerialName("target_id") public override val targetId: String?,
-    @SerialName("changes") public override val changes: List<AuditLogChange>,
+    @SerialName("changes") public override val changes: List<AuditLogChange> = emptyList(),
     @SerialName("user_id") public override val userId: String? = null,
     @SerialName("reason") public override val reason: String? = null
 ) : AuditLogEntry()
@@ -681,7 +781,7 @@ public data class CreatorMonetizationRequestCreatedEntry(
 public data class CreatorMonetizationTermsAcceptedEntry(
     @SerialName("id") public override val id: String,
     @SerialName("target_id") public override val targetId: String?,
-    @SerialName("changes") public override val changes: List<AuditLogChange>,
+    @SerialName("changes") public override val changes: List<AuditLogChange> = emptyList(),
     @SerialName("user_id") public override val userId: String? = null,
     @SerialName("reason") public override val reason: String? = null
 ) : AuditLogEntry()
@@ -691,7 +791,7 @@ public data class CreatorMonetizationTermsAcceptedEntry(
 public data class OnboardingPromptCreateEntry(
     @SerialName("id") public override val id: String,
     @SerialName("target_id") public override val targetId: String?,
-    @SerialName("changes") public override val changes: List<AuditLogChange>,
+    @SerialName("changes") public override val changes: List<AuditLogChange> = emptyList(),
     @SerialName("user_id") public override val userId: String? = null,
     @SerialName("reason") public override val reason: String? = null
 ) : AuditLogEntry()
@@ -701,7 +801,7 @@ public data class OnboardingPromptCreateEntry(
 public data class OnboardingPromptUpdateEntry(
     @SerialName("id") public override val id: String,
     @SerialName("target_id") public override val targetId: String?,
-    @SerialName("changes") public override val changes: List<AuditLogChange>,
+    @SerialName("changes") public override val changes: List<AuditLogChange> = emptyList(),
     @SerialName("user_id") public override val userId: String? = null,
     @SerialName("reason") public override val reason: String? = null
 ) : AuditLogEntry()
@@ -711,7 +811,7 @@ public data class OnboardingPromptUpdateEntry(
 public data class OnboardingPromptDeleteEntry(
     @SerialName("id") public override val id: String,
     @SerialName("target_id") public override val targetId: String?,
-    @SerialName("changes") public override val changes: List<AuditLogChange>,
+    @SerialName("changes") public override val changes: List<AuditLogChange> = emptyList(),
     @SerialName("user_id") public override val userId: String? = null,
     @SerialName("reason") public override val reason: String? = null
 ) : AuditLogEntry()
@@ -721,7 +821,7 @@ public data class OnboardingPromptDeleteEntry(
 public data class OnboardingCreateEntry(
     @SerialName("id") public override val id: String,
     @SerialName("target_id") public override val targetId: String?,
-    @SerialName("changes") public override val changes: List<AuditLogChange>,
+    @SerialName("changes") public override val changes: List<AuditLogChange> = emptyList(),
     @SerialName("user_id") public override val userId: String? = null,
     @SerialName("reason") public override val reason: String? = null
 ) : AuditLogEntry()
@@ -731,7 +831,7 @@ public data class OnboardingCreateEntry(
 public data class OnboardingUpdateEntry(
     @SerialName("id") public override val id: String,
     @SerialName("target_id") public override val targetId: String?,
-    @SerialName("changes") public override val changes: List<AuditLogChange>,
+    @SerialName("changes") public override val changes: List<AuditLogChange> = emptyList(),
     @SerialName("user_id") public override val userId: String? = null,
     @SerialName("reason") public override val reason: String? = null
 ) : AuditLogEntry()
@@ -741,7 +841,7 @@ public data class OnboardingUpdateEntry(
 public data class HomeSettingsCreateEntry(
     @SerialName("id") public override val id: String,
     @SerialName("target_id") public override val targetId: String?,
-    @SerialName("changes") public override val changes: List<AuditLogChange>,
+    @SerialName("changes") public override val changes: List<AuditLogChange> = emptyList(),
     @SerialName("user_id") public override val userId: String? = null,
     @SerialName("reason") public override val reason: String? = null
 ) : AuditLogEntry()
@@ -751,7 +851,7 @@ public data class HomeSettingsCreateEntry(
 public data class HomeSettingsUpdateEntry(
     @SerialName("id") public override val id: String,
     @SerialName("target_id") public override val targetId: String?,
-    @SerialName("changes") public override val changes: List<AuditLogChange>,
+    @SerialName("changes") public override val changes: List<AuditLogChange> = emptyList(),
     @SerialName("user_id") public override val userId: String? = null,
     @SerialName("reason") public override val reason: String? = null
 ) : AuditLogEntry()
@@ -761,20 +861,33 @@ public data class HomeSettingsUpdateEntry(
 public data class VoiceChannelStatusCreateEntry(
     @SerialName("id") public override val id: String,
     @SerialName("target_id") public override val targetId: String?,
-    @SerialName("changes") public override val changes: List<AuditLogChange>,
+    @SerialName("changes") public override val changes: List<AuditLogChange> = emptyList(),
     @SerialName("user_id") public override val userId: String? = null,
-    @SerialName("reason") public override val reason: String? = null
-) : AuditLogEntry()
+    @SerialName("reason") public override val reason: String? = null,
+    @SerialName("options") public val options: Options? = null
+) : AuditLogEntry() {
+    @Serializable
+    public data class Options(
+        @SerialName("channel_id") val channelId: String? = null,
+        @SerialName("status") val status: String? = null
+    )
+}
 
 @Serializable
 @SerialName("193")
 public data class VoiceChannelStatusDeleteEntry(
     @SerialName("id") public override val id: String,
     @SerialName("target_id") public override val targetId: String?,
-    @SerialName("changes") public override val changes: List<AuditLogChange>,
+    @SerialName("changes") public override val changes: List<AuditLogChange> = emptyList(),
     @SerialName("user_id") public override val userId: String? = null,
-    @SerialName("reason") public override val reason: String? = null
-) : AuditLogEntry()
+    @SerialName("reason") public override val reason: String? = null,
+    @SerialName("options") public val options: Options? = null
+) : AuditLogEntry() {
+    @Serializable
+    public data class Options(
+        @SerialName("channel_id") val channelId: String? = null
+    )
+}
 
 @Serializable
 @SerialName("unknown")

@@ -1,5 +1,6 @@
 package com.jessecorbett.diskord.api.common
 
+import com.jessecorbett.diskord.api.gateway.events.PresenceUpdate
 import com.jessecorbett.diskord.internal.CodeEnum
 import com.jessecorbett.diskord.internal.CodeEnumSerializer
 import kotlinx.serialization.KSerializer
@@ -47,6 +48,11 @@ public interface Thread : NamedChannel, TextChannel {
     public val memberCount: Int
     public val metadata: ThreadMetadata?
     public val member: ThreadMember?
+    public val totalMessageSent: Int?
+    public val appliedTags: List<String>
+    public val flags: Int?
+    public val newlyCreated: Boolean?
+    public val message: Message?
 }
 
 @Serializable
@@ -63,6 +69,11 @@ public sealed class GuildThread : Channel(), Thread {
     abstract override val memberCount: Int
     abstract override val metadata: ThreadMetadata?
     abstract override val member: ThreadMember?
+    abstract override val totalMessageSent: Int?
+    abstract override val appliedTags: List<String>
+    abstract override val flags: Int?
+    abstract override val newlyCreated: Boolean?
+    abstract override val message: Message?
 }
 
 public interface DM : TextChannel {
@@ -75,25 +86,33 @@ public interface DM : TextChannel {
 public data class GuildTextChannel(
     @SerialName("id") override val id: String,
     @SerialName("guild_id") override val guildId: String? = null,
-    @SerialName("position") override val position: Int,
+    @SerialName("position") override val position: Int = 0,
     @SerialName("permission_overwrites") override val permissionOverwrites: List<Overwrite> = emptyList(),
     @SerialName("name") override val name: String,
     @SerialName("topic") override val topic: String? = null,
     @SerialName("nsfw") override val nsfw: Boolean? = null,
-    @SerialName("last_message_id") override val lastMessageId: String?,
+    @SerialName("last_message_id") override val lastMessageId: String? = null,
     @SerialName("rate_limit_per_user") override val rateLimitPerUser: Int? = null,
     @SerialName("parent_id") override val parentId: String? = null,
-    @SerialName("last_pin_timestamp") override val lastPinTime: String? = null
+    @SerialName("last_pin_timestamp") override val lastPinTime: String? = null,
+    @SerialName("default_auto_archive_duration") val defaultAutoArchiveDuration: Int? = null,
+    @SerialName("default_thread_rate_limit_per_user") val defaultThreadRateLimitPerUser: Int? = null,
+    @SerialName("flags") val flags: Int? = null,
+    @SerialName("permissions") val permissions: String? = null,
+    @SerialName("app_permissions") val appPermissions: String? = null
 ) : Channel(), GuildText
 
 @Serializable
 @SerialName("1")
 public data class DMChannel(
     @SerialName("id") override val id: String,
-    @SerialName("last_message_id") override val lastMessageId: String?,
-    @SerialName("recipients") override val recipients: List<User>,
+    @SerialName("last_message_id") override val lastMessageId: String? = null,
+    @SerialName("recipients") override val recipients: List<User> = emptyList(),
     @SerialName("owner_id") override val ownerId: String? = null,
-    @SerialName("last_pin_timestamp") override val lastPinTime: String? = null
+    @SerialName("last_pin_timestamp") override val lastPinTime: String? = null,
+    @SerialName("flags") val flags: Int? = null,
+    @SerialName("permissions") val permissions: String? = null,
+    @SerialName("app_permissions") val appPermissions: String? = null
 ) : Channel(), DM
 
 @Serializable
@@ -101,38 +120,52 @@ public data class DMChannel(
 public data class GuildVoiceChannel(
     @SerialName("id") override val id: String,
     @SerialName("guild_id") override val guildId: String? = null,
-    @SerialName("position") override val position: Int,
+    @SerialName("position") override val position: Int = 0,
     @SerialName("permission_overwrites") override val permissionOverwrites: List<Overwrite> = emptyList(),
     @SerialName("name") override val name: String,
-    @SerialName("bitrate") val bitrate: Int,
-    @SerialName("user_limit") val userLimit: Int,
+    @SerialName("bitrate") val bitrate: Int = 0,
+    @SerialName("user_limit") val userLimit: Int = 0,
     @SerialName("parent_id") val parentId: String? = null,
     @SerialName("nsfw") override val nsfw: Boolean? = null,
     @SerialName("rtc_region") val rtcRegion: String? = null,
+    @SerialName("video_quality_mode") val videoQualityMode: VideoQualityMode? = null,
+    @SerialName("rate_limit_per_user") val rateLimitPerUser: Int? = null,
+    @SerialName("last_message_id") val lastMessageId: String? = null,
+    @SerialName("last_pin_timestamp") val lastPinTime: String? = null,
+    @SerialName("flags") val flags: Int? = null,
+    @SerialName("permissions") val permissions: String? = null,
+    @SerialName("app_permissions") val appPermissions: String? = null
 ) : Channel(), GuildChannel
 
 @Serializable
 @SerialName("3")
 public data class GroupDMChannel(
     @SerialName("id") override val id: String,
-    @SerialName("name") override val name: String,
-    @SerialName("last_message_id") override val lastMessageId: String?,
-    @SerialName("recipients") override val recipients: List<User>,
-    @SerialName("icon") val iconHash: String?,
-    @SerialName("owner_id") override val ownerId: String,
-    @SerialName("application_id") val applicationId: String?,
-    @SerialName("last_pin_timestamp") override val lastPinTime: String? = null
-) : Channel(), NamedChannel, DM
+    @SerialName("name") val name: String? = null,
+    @SerialName("last_message_id") override val lastMessageId: String? = null,
+    @SerialName("recipients") override val recipients: List<User> = emptyList(),
+    @SerialName("icon") val iconHash: String? = null,
+    @SerialName("owner_id") override val ownerId: String? = null,
+    @SerialName("application_id") val applicationId: String? = null,
+    @SerialName("managed") val managed: Boolean? = null,
+    @SerialName("last_pin_timestamp") override val lastPinTime: String? = null,
+    @SerialName("flags") val flags: Int? = null,
+    @SerialName("permissions") val permissions: String? = null,
+    @SerialName("app_permissions") val appPermissions: String? = null
+) : Channel(), DM
 
 @Serializable
 @SerialName("4")
 public data class GuildCategory(
     @SerialName("id") override val id: String,
     @SerialName("guild_id") override val guildId: String? = null,
-    @SerialName("position") override val position: Int,
+    @SerialName("position") override val position: Int = 0,
     @SerialName("permission_overwrites") override val permissionOverwrites: List<Overwrite> = emptyList(),
     @SerialName("name") override val name: String,
-    @SerialName("nsfw") override val nsfw: Boolean? = null
+    @SerialName("nsfw") override val nsfw: Boolean? = null,
+    @SerialName("flags") val flags: Int? = null,
+    @SerialName("permissions") val permissions: String? = null,
+    @SerialName("app_permissions") val appPermissions: String? = null
 ) : Channel(), GuildChannel
 
 @Serializable
@@ -140,15 +173,20 @@ public data class GuildCategory(
 public data class GuildNewsChannel(
     @SerialName("id") override val id: String,
     @SerialName("guild_id") override val guildId: String? = null,
-    @SerialName("position") override val position: Int,
+    @SerialName("position") override val position: Int = 0,
     @SerialName("permission_overwrites") override val permissionOverwrites: List<Overwrite> = emptyList(),
     @SerialName("name") override val name: String,
     @SerialName("topic") override val topic: String? = null,
     @SerialName("nsfw") override val nsfw: Boolean? = null,
-    @SerialName("last_message_id") override val lastMessageId: String?,
+    @SerialName("last_message_id") override val lastMessageId: String? = null,
     @SerialName("rate_limit_per_user") override val rateLimitPerUser: Int? = null,
     @SerialName("parent_id") override val parentId: String? = null,
-    @SerialName("last_pin_timestamp") override val lastPinTime: String? = null
+    @SerialName("last_pin_timestamp") override val lastPinTime: String? = null,
+    @SerialName("default_auto_archive_duration") val defaultAutoArchiveDuration: Int? = null,
+    @SerialName("default_thread_rate_limit_per_user") val defaultThreadRateLimitPerUser: Int? = null,
+    @SerialName("flags") val flags: Int? = null,
+    @SerialName("permissions") val permissions: String? = null,
+    @SerialName("app_permissions") val appPermissions: String? = null
 ) : Channel(), GuildText
 
 @Serializable
@@ -156,37 +194,57 @@ public data class GuildNewsChannel(
 public data class GuildStoreChannel(
     @SerialName("id") override val id: String,
     @SerialName("guild_id") override val guildId: String? = null,
-    @SerialName("position") override val position: Int,
+    @SerialName("position") override val position: Int = 0,
     @SerialName("permission_overwrites") override val permissionOverwrites: List<Overwrite> = emptyList(),
     @SerialName("name") override val name: String,
     @SerialName("nsfw") override val nsfw: Boolean? = null,
     @SerialName("parent_id") val parentId: String? = null,
+    @SerialName("flags") val flags: Int? = null
 ) : Channel(), GuildChannel
 
 @Serializable
 @SerialName("7")
 public data class PartialChannel(
     @SerialName("id") override val id: String,
-    @SerialName("name") override val name: String,
+    @SerialName("name") val name: String? = null,
     @SerialName("type") val type: Int,
     @SerialName("permission_overwrites") val permissionOverwrites: List<Overwrite> = emptyList(),
-) : Channel(), NamedChannel
+    @SerialName("permissions") val permissions: String? = null,
+    @SerialName("app_permissions") val appPermissions: String? = null,
+    @SerialName("last_message_id") val lastMessageId: String? = null,
+    @SerialName("last_pin_timestamp") val lastPinTime: String? = null,
+    @SerialName("nsfw") val nsfw: Boolean? = null,
+    @SerialName("parent_id") val parentId: String? = null,
+    @SerialName("guild_id") val guildId: String? = null,
+    @SerialName("flags") val flags: Int? = null,
+    @SerialName("rate_limit_per_user") val rateLimitPerUser: Int? = null,
+    @SerialName("topic") val topic: String? = null,
+    @SerialName("position") val position: Int? = null,
+    @SerialName("thread_metadata") val threadMetadata: ThreadMetadata? = null
+) : Channel()
 
 @Serializable
 @SerialName("10")
 public data class GuildNewsThread(
     @SerialName("id") override val id: String,
     @SerialName("name") override val name: String,
-    @SerialName("last_message_id") override val lastMessageId: String?,
+    @SerialName("last_message_id") override val lastMessageId: String? = null,
     @SerialName("last_pin_timestamp") override val lastPinTime: String? = null,
     @SerialName("guild_id") override val guildId: String? = null,
     @SerialName("rate_limit_per_user") override val rateLimitPerUser: Int? = null,
-    @SerialName("owner_id") override val ownerId: String?,
+    @SerialName("owner_id") override val ownerId: String? = null,
     @SerialName("parent_id") override val parentId: String? = null,
-    @SerialName("message_count") override val messageCount: Int,
-    @SerialName("member_count") override val memberCount: Int,
+    @SerialName("message_count") override val messageCount: Int = 0,
+    @SerialName("member_count") override val memberCount: Int = 0,
     @SerialName("thread_metadata") override val metadata: ThreadMetadata? = null,
     @SerialName("member") override val member: ThreadMember? = null,
+    @SerialName("total_message_sent") override val totalMessageSent: Int? = null,
+    @SerialName("applied_tags") override val appliedTags: List<String> = emptyList(),
+    @SerialName("flags") override val flags: Int? = null,
+    @SerialName("newly_created") override val newlyCreated: Boolean? = null,
+    @SerialName("message") override val message: Message? = null,
+    @SerialName("permissions") val permissions: String? = null,
+    @SerialName("app_permissions") val appPermissions: String? = null
 ) : GuildThread()
 
 @Serializable
@@ -194,16 +252,23 @@ public data class GuildNewsThread(
 public data class GuildPublicThread(
     @SerialName("id") override val id: String,
     @SerialName("name") override val name: String,
-    @SerialName("last_message_id") override val lastMessageId: String?,
+    @SerialName("last_message_id") override val lastMessageId: String? = null,
     @SerialName("last_pin_timestamp") override val lastPinTime: String? = null,
     @SerialName("guild_id") override val guildId: String? = null,
     @SerialName("rate_limit_per_user") override val rateLimitPerUser: Int? = null,
-    @SerialName("owner_id") override val ownerId: String?,
+    @SerialName("owner_id") override val ownerId: String? = null,
     @SerialName("parent_id") override val parentId: String? = null,
-    @SerialName("message_count") override val messageCount: Int,
-    @SerialName("member_count") override val memberCount: Int,
+    @SerialName("message_count") override val messageCount: Int = 0,
+    @SerialName("member_count") override val memberCount: Int = 0,
     @SerialName("thread_metadata") override val metadata: ThreadMetadata? = null,
     @SerialName("member") override val member: ThreadMember? = null,
+    @SerialName("total_message_sent") override val totalMessageSent: Int? = null,
+    @SerialName("applied_tags") override val appliedTags: List<String> = emptyList(),
+    @SerialName("flags") override val flags: Int? = null,
+    @SerialName("newly_created") override val newlyCreated: Boolean? = null,
+    @SerialName("message") override val message: Message? = null,
+    @SerialName("permissions") val permissions: String? = null,
+    @SerialName("app_permissions") val appPermissions: String? = null
 ) : GuildThread()
 
 @Serializable
@@ -211,16 +276,23 @@ public data class GuildPublicThread(
 public data class GuildPrivateThread(
     @SerialName("id") override val id: String,
     @SerialName("name") override val name: String,
-    @SerialName("last_message_id") override val lastMessageId: String?,
+    @SerialName("last_message_id") override val lastMessageId: String? = null,
     @SerialName("last_pin_timestamp") override val lastPinTime: String? = null,
     @SerialName("guild_id") override val guildId: String? = null,
     @SerialName("rate_limit_per_user") override val rateLimitPerUser: Int? = null,
-    @SerialName("owner_id") override val ownerId: String?,
+    @SerialName("owner_id") override val ownerId: String? = null,
     @SerialName("parent_id") override val parentId: String? = null,
-    @SerialName("message_count") override val messageCount: Int,
-    @SerialName("member_count") override val memberCount: Int,
+    @SerialName("message_count") override val messageCount: Int = 0,
+    @SerialName("member_count") override val memberCount: Int = 0,
     @SerialName("thread_metadata") override val metadata: ThreadMetadata? = null,
     @SerialName("member") override val member: ThreadMember? = null,
+    @SerialName("total_message_sent") override val totalMessageSent: Int? = null,
+    @SerialName("applied_tags") override val appliedTags: List<String> = emptyList(),
+    @SerialName("flags") override val flags: Int? = null,
+    @SerialName("newly_created") override val newlyCreated: Boolean? = null,
+    @SerialName("message") override val message: Message? = null,
+    @SerialName("permissions") val permissions: String? = null,
+    @SerialName("app_permissions") val appPermissions: String? = null
 ) : GuildThread()
 
 @Serializable
@@ -229,9 +301,20 @@ public data class GuildStageVoice(
     @SerialName("id") override val id: String,
     @SerialName("name") override val name: String,
     @SerialName("guild_id") override val guildId: String? = null,
-    override val position: Int,
-    override val nsfw: Boolean? = null,
-    @SerialName("permission_overwrites") override val permissionOverwrites: List<Overwrite> = emptyList()
+    @SerialName("position") override val position: Int = 0,
+    @SerialName("nsfw") override val nsfw: Boolean? = null,
+    @SerialName("permission_overwrites") override val permissionOverwrites: List<Overwrite> = emptyList(),
+    @SerialName("bitrate") val bitrate: Int? = null,
+    @SerialName("user_limit") val userLimit: Int? = null,
+    @SerialName("rate_limit_per_user") val rateLimitPerUser: Int? = null,
+    @SerialName("last_message_id") val lastMessageId: String? = null,
+    @SerialName("topic") val topic: String? = null,
+    @SerialName("parent_id") val parentId: String? = null,
+    @SerialName("rtc_region") val rtcRegion: String? = null,
+    @SerialName("video_quality_mode") val videoQualityMode: VideoQualityMode? = null,
+    @SerialName("flags") val flags: Int? = null,
+    @SerialName("permissions") val permissions: String? = null,
+    @SerialName("app_permissions") val appPermissions: String? = null
 ) : Channel(), GuildChannel
 
 @Serializable
@@ -240,9 +323,12 @@ public data class GuildDirectory(
     @SerialName("id") override val id: String,
     @SerialName("name") override val name: String,
     @SerialName("guild_id") override val guildId: String? = null,
-    override val position: Int,
-    override val nsfw: Boolean? = null,
-    @SerialName("permission_overwrites") override val permissionOverwrites: List<Overwrite> = emptyList()
+    @SerialName("position") override val position: Int = 0,
+    @SerialName("nsfw") override val nsfw: Boolean? = null,
+    @SerialName("permission_overwrites") override val permissionOverwrites: List<Overwrite> = emptyList(),
+    @SerialName("flags") val flags: Int? = null,
+    @SerialName("permissions") val permissions: String? = null,
+    @SerialName("app_permissions") val appPermissions: String? = null
 ) : Channel(), GuildChannel
 
 @Serializable
@@ -265,7 +351,7 @@ public data class ForumTag(
 public data class GuildForum(
     @SerialName("id") override val id: String,
     @SerialName("guild_id") override val guildId: String? = null,
-    @SerialName("position") override val position: Int,
+    @SerialName("position") override val position: Int = 0,
     @SerialName("permission_overwrites") override val permissionOverwrites: List<Overwrite> = emptyList(),
     @SerialName("name") override val name: String,
     @SerialName("topic") override val topic: String? = null,
@@ -278,7 +364,11 @@ public data class GuildForum(
     @SerialName("default_reaction_emoji") val defaultReactionEmoji: DefaultReaction? = null,
     @SerialName("default_thread_rate_limit_per_user") val defaultThreadRateLimitPerUser: Int? = null,
     @SerialName("default_sort_order") val defaultSortOrder: Int? = null,
-    @SerialName("default_forum_layout") val defaultForumLayout: Int? = null
+    @SerialName("default_forum_layout") val defaultForumLayout: Int? = null,
+    @SerialName("default_auto_archive_duration") val defaultAutoArchiveDuration: Int? = null,
+    @SerialName("flags") val flags: Int? = null,
+    @SerialName("permissions") val permissions: String? = null,
+    @SerialName("app_permissions") val appPermissions: String? = null
 ) : Channel(), GuildText
 
 @Serializable
@@ -286,7 +376,7 @@ public data class GuildForum(
 public data class GuildMediaChannel(
     @SerialName("id") override val id: String,
     @SerialName("guild_id") override val guildId: String? = null,
-    @SerialName("position") override val position: Int,
+    @SerialName("position") override val position: Int = 0,
     @SerialName("permission_overwrites") override val permissionOverwrites: List<Overwrite> = emptyList(),
     @SerialName("name") override val name: String,
     @SerialName("topic") override val topic: String? = null,
@@ -298,8 +388,21 @@ public data class GuildMediaChannel(
     @SerialName("available_tags") val availableTags: List<ForumTag> = emptyList(),
     @SerialName("default_reaction_emoji") val defaultReactionEmoji: DefaultReaction? = null,
     @SerialName("default_thread_rate_limit_per_user") val defaultThreadRateLimitPerUser: Int? = null,
-    @SerialName("default_sort_order") val defaultSortOrder: Int? = null
+    @SerialName("default_sort_order") val defaultSortOrder: Int? = null,
+    @SerialName("default_auto_archive_duration") val defaultAutoArchiveDuration: Int? = null,
+    @SerialName("flags") val flags: Int? = null,
+    @SerialName("permissions") val permissions: String? = null,
+    @SerialName("app_permissions") val appPermissions: String? = null
 ) : Channel(), GuildText
+
+@Serializable
+@SerialName("unknown")
+public data class UnknownChannel(
+    @SerialName("id") override val id: String = "",
+    @SerialName("name") val name: String? = null,
+    @SerialName("guild_id") val guildId: String? = null,
+    @SerialName("flags") val flags: Int? = null
+) : Channel()
 
 @Serializable(with = ChannelTypeSerializer::class)
 public enum class ChannelType(public override val code: Int) : CodeEnum {
@@ -332,6 +435,62 @@ public val ChannelType.isThread: Boolean
             || this == ChannelType.GUILD_PRIVATE_THREAD
             || this == ChannelType.GUILD_NEWS_THREAD
 
+public enum class ChannelFlag(public val mask: Int) {
+    PINNED(1 shl 1),
+    REQUIRE_TAG(1 shl 4),
+    HIDE_MEDIA_DOWNLOAD_OPTIONS(1 shl 15),
+    CHANNEL_OBFUSCATED(1 shl 17),
+    IS_SPOILER_CHANNEL(1 shl 21)
+}
+
+@Serializable(with = ChannelFlagsSerializer::class)
+public data class ChannelFlags(val value: Int) {
+    public operator fun contains(flag: ChannelFlag): Boolean = (value and flag.mask) == flag.mask
+    public operator fun contains(flags: ChannelFlags): Boolean = (value and flags.value) == flags.value
+    public operator fun plus(flags: Int): ChannelFlags = ChannelFlags(value or flags)
+    public operator fun plus(flags: ChannelFlags): ChannelFlags = plus(flags.value)
+    public operator fun plus(flag: ChannelFlag): ChannelFlags = plus(flag.mask)
+    public operator fun plus(flags: Collection<ChannelFlag>): ChannelFlags =
+        ChannelFlags(flags.fold(value) { acc, flag -> acc or flag.mask })
+    public operator fun minus(flags: Int): ChannelFlags = ChannelFlags(value and flags.inv())
+    public operator fun minus(flags: ChannelFlags): ChannelFlags = minus(flags.value)
+    public operator fun minus(flag: ChannelFlag): ChannelFlags = minus(flag.mask)
+    public operator fun minus(flags: Collection<ChannelFlag>): ChannelFlags =
+        ChannelFlags(flags.fold(value) { acc, flag -> acc and flag.mask.inv() })
+
+    public companion object {
+        public val NONE: ChannelFlags = ChannelFlags(0)
+        public val ALL: ChannelFlags = of(*ChannelFlag.entries.toTypedArray())
+        public fun of(vararg flags: ChannelFlag): ChannelFlags =
+            ChannelFlags(flags.fold(0) { acc, flag -> acc or flag.mask })
+    }
+}
+
+public object ChannelFlagsSerializer : KSerializer<ChannelFlags> {
+    override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("ChannelFlags", PrimitiveKind.INT)
+    override fun deserialize(decoder: Decoder): ChannelFlags = ChannelFlags(decoder.decodeInt())
+    override fun serialize(encoder: Encoder, value: ChannelFlags): Unit = encoder.encodeInt(value.value)
+}
+
+@Serializable(with = SortOrderTypeSerializer::class)
+public enum class SortOrderType(public override val code: Int) : CodeEnum {
+    UNKNOWN(-1),
+    LATEST_ACTIVITY(0),
+    CREATION_DATE(1)
+}
+
+public class SortOrderTypeSerializer : CodeEnumSerializer<SortOrderType>(SortOrderType.UNKNOWN, SortOrderType.entries.toTypedArray())
+
+@Serializable(with = ForumLayoutTypeSerializer::class)
+public enum class ForumLayoutType(public override val code: Int) : CodeEnum {
+    UNKNOWN(-1),
+    NOT_SET(0),
+    LIST_VIEW(1),
+    GALLERY_VIEW(2)
+}
+
+public class ForumLayoutTypeSerializer : CodeEnumSerializer<ForumLayoutType>(ForumLayoutType.UNKNOWN, ForumLayoutType.entries.toTypedArray())
+
 @Serializable(with = VideoQualityModeSerializer::class)
 public enum class VideoQualityMode(public override val code: Int) : CodeEnum {
     UNKNOWN(-1),
@@ -345,8 +504,8 @@ public class VideoQualityModeSerializer : CodeEnumSerializer<VideoQualityMode>(V
 public data class Overwrite(
     @SerialName("id") val id: String,
     @SerialName("type") val type: OverwriteType,
-    @SerialName("allow") val allowed: Permissions,
-    @SerialName("deny") val denied: Permissions
+    @SerialName("allow") val allowed: Permissions = Permissions.NONE,
+    @SerialName("deny") val denied: Permissions = Permissions.NONE
 )
 
 @Serializable(with = OverwriteTypeSerializer::class)
@@ -366,7 +525,7 @@ public class OverwriteTypeSerializer : KSerializer<OverwriteType> {
         } else if (value == "member") {
             OverwriteType.MEMBER
         } else {
-            OverwriteType.values().find { it.code.toString() == value }
+            OverwriteType.entries.find { it.code.toString() == value }
         } ?: OverwriteType.UNKNOWN
     }
 
@@ -374,7 +533,6 @@ public class OverwriteTypeSerializer : KSerializer<OverwriteType> {
         encoder.encodeInt(value.code)
     }
 }
-
 
 @Serializable
 public data class ThreadMetadata(
@@ -392,7 +550,9 @@ public data class ThreadMember(
     @SerialName("user_id") val userId: String? = null,
     @SerialName("join_timestamp") val joinTimestamp: String? = null,
     @SerialName("flags") val flags: Int = 0,
-    @SerialName("member") val member: GuildMember? = null
+    @SerialName("member") val member: GuildMember? = null,
+    @SerialName("guild_id") val guildId: String? = null,
+    @SerialName("presence") val presence: PresenceUpdate? = null
 )
 
 @Serializable
@@ -408,5 +568,5 @@ public data class FollowChannel(
 
 @Serializable
 public data class VoiceChannelStatus(
-    @SerialName("status") val status: String
+    @SerialName("status") val status: String?
 )

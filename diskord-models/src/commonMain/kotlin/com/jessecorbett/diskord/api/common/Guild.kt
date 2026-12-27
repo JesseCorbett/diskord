@@ -16,11 +16,13 @@ public data class Guild(
     @SerialName("id") val id: String,
     @SerialName("name") val name: String,
     @SerialName("icon") val iconHash: String?,
+    @SerialName("icon_hash") val iconHashTemplate: String? = null,
     @SerialName("splash") val splashHash: String?,
     @SerialName("discovery_splash") val discoverySplashHash: String?,
     @SerialName("owner") val userIsOwner: Boolean? = null,
     @SerialName("owner_id") val ownerId: String,
     @SerialName("permissions") val permissions: Permissions? = null,
+    @SerialName("region") val region: String? = null,
     @SerialName("afk_channel_id") val afkChannelId: String?,
     @SerialName("afk_timeout") val afkTimeoutSeconds: Int,
     @SerialName("widget_enabled") val widgetEnabled: Boolean? = null,
@@ -46,6 +48,7 @@ public data class Guild(
     @SerialName("preferred_locale") val preferredLocale: String,
     @SerialName("public_updates_channel_id") val publicUpdatesChannelId: String?,
     @SerialName("max_video_channel_users") val maxVideoChannelUsers: Int? = null,
+    @SerialName("max_stage_video_channel_users") val maxStageVideoChannelUsers: Int? = null,
     @SerialName("approximate_member_count") val approximateMemberCount: Int? = null,
     @SerialName("approximate_presence_count") val approximatePresenceCount: Int? = null,
     @SerialName("welcome_screen") val welcomeScreen: WelcomeScreen? = null,
@@ -91,24 +94,41 @@ public class ExplicitContentFilterLevelSerializer : CodeEnumSerializer<ExplicitC
 @Serializable(with = GuildFeaturesSerializer::class)
 public enum class GuildFeatures {
     UNKNOWN,
+    ANIMATED_BANNER,
     ANIMATED_ICON,
+    APPLICATION_COMMAND_PERMISSIONS_V2,
+    AUTO_MODERATION,
     BANNER,
     COMMERCE,
     COMMUNITY,
+    CREATOR_MONETIZABLE_PROVISIONAL,
+    CREATOR_STORE_PAGE,
+    DEVELOPER_SUPPORT_SERVER,
     DISCOVERABLE,
+    ENHANCED_ROLE_COLORS,
     FEATURABLE,
+    GUILD_TAGS,
+    GUESTS_ENABLED,
+    INVITES_DISABLED,
     INVITE_SPLASH,
     MEMBER_VERIFICATION_GATE_ENABLED,
+    MORE_SOUNDBOARD,
+    MORE_STICKERS,
     NEWS,
     PARTNERED,
     PREVIEW_ENABLED,
+    PRUNE_REQUIRES_ADMIN,
+    RAID_ALERTS_DISABLED,
+    ROLE_ICONS,
+    ROLE_SUBSCRIPTIONS_AVAILABLE_FOR_PURCHASE,
+    ROLE_SUBSCRIPTIONS_ENABLED,
+    SOUNDBOARD,
+    TICKETED_EVENTS_ENABLED,
     VANITY_URL,
     VERIFIED,
     VIP_REGIONS,
     WELCOME_SCREEN_ENABLED,
-    TICKETED_EVENTS_ENABLED,
     MONETIZATION_ENABLED,
-    MORE_STICKERS,
     THREE_DAY_THREAD_ARCHIVE,
     SEVEN_DAY_THREAD_ARCHIVE,
     PRIVATE_THREADS,
@@ -178,21 +198,6 @@ public enum class GuildNSFWLevel(public override val code: Int) : CodeEnum {
 
 public class GuildNSFWLevelSerializer : CodeEnumSerializer<GuildNSFWLevel>(GuildNSFWLevel.UNKNOWN, GuildNSFWLevel.values())
 
-@Serializable
-public data class StageInstance(
-    @SerialName("id") val id: String,
-    @SerialName("guild_id") val guildId: String,
-    @SerialName("channel_id") val channelId: String,
-    @SerialName("topic") val topic: String,
-    @SerialName("privacy_level") val privacyLevel: StagePrivacyLevel,
-    @SerialName("discoverable_disabled") val discoverable_disabled: Boolean,
-)
+public typealias StageInstance = com.jessecorbett.diskord.api.stage.StageInstance
 
-@Serializable(with = StagePrivacyLevelSerializer::class)
-public enum class StagePrivacyLevel(public override val code: Int) : CodeEnum {
-    UNKNOWN(-1),
-    PUBLIC(1),
-    GUILD_ONLY(2)
-}
-
-public class StagePrivacyLevelSerializer : CodeEnumSerializer<StagePrivacyLevel>(StagePrivacyLevel.UNKNOWN, StagePrivacyLevel.values())
+public typealias StagePrivacyLevel = com.jessecorbett.diskord.api.stage.StagePrivacyLevel

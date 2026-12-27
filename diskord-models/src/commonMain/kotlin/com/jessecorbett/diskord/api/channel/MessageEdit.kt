@@ -1,7 +1,6 @@
 package com.jessecorbett.diskord.api.channel
 
-import com.jessecorbett.diskord.api.common.ActionRow
-import com.jessecorbett.diskord.api.common.Attachment
+import com.jessecorbett.diskord.api.common.MessageComponent
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -11,6 +10,6 @@ public data class MessageEdit(
     @SerialName("embeds") val embeds: List<Embed>? = null,
     @SerialName("flags") val flags: Int? = null,
     @SerialName("allowed_mentions") val allowedMentions: AllowedMentions? = null,
-    @SerialName("components") val components: List<ActionRow>? = null,
+    @SerialName("components") val components: List<MessageComponent>? = null,
     @SerialName("attachments") val attachments: List<AttachmentRequest>? = null
 )

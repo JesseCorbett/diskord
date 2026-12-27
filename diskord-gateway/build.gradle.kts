@@ -1,4 +1,4 @@
-import java.net.URL
+import java.net.URI
 
 plugins {
     `maven-publish`
@@ -13,24 +13,20 @@ plugins {
 group = rootProject.group
 version = rootProject.version
 
-val javadocJar by tasks.creating(Jar::class) {
+val javadocJar = tasks.register<Jar>("javadocJar") {
     group = "build"
-    dependsOn(tasks.dokkaHtml)
+    dependsOn(tasks.named("dokkaGeneratePublicationHtml"))
     archiveBaseName.set("${project.name}-jvm")
     archiveClassifier.set("javadoc")
-    from("${layout.buildDirectory}/dokka/html")
+    from(dokka.dokkaPublications.html.map { it.outputDirectory })
 }
 
-tasks {
-    dokkaHtmlPartial {
-        dokkaSourceSets {
-            configureEach {
-                sourceLink {
-                    localDirectory.set(file("src/commonMain/kotlin"))
-                    remoteUrl.set(URL("https://github.com/JesseCorbett/diskord/blob/master/diskord-gateway/src/commonMain/kotlin/"))
-                    remoteLineSuffix.set("#L")
-                }
-            }
+dokka {
+    dokkaSourceSets.configureEach {
+        sourceLink {
+            localDirectory.set(file("src/commonMain/kotlin"))
+            remoteUrl.set(URI("https://github.com/JesseCorbett/diskord/blob/master/diskord-gateway/src/commonMain/kotlin/"))
+            remoteLineSuffix.set("#L")
         }
     }
 }
@@ -44,7 +40,7 @@ kotlin {
         }
     }
 
-    js(IR) {
+    js {
         nodejs()
 
         mavenPublication {
@@ -52,7 +48,7 @@ kotlin {
         }
     }
 
-    macosX64("mac")
+    macosArm64("mac")
 
     mingwX64("win")
 
@@ -87,9 +83,9 @@ kotlin {
             }
         }
 
-        val jvmMain by getting {
+        getByName("jvmMain") {
             jvmToolchain {
-                languageVersion.set(JavaLanguageVersion.of(8))
+                languageVersion.set(JavaLanguageVersion.of(25))
             }
             dependencies {
                 implementation(libs.logging.slf4j.api)
@@ -98,8 +94,8 @@ kotlin {
                 implementation(libs.ktor.client.logging.jvm)
             }
         }
-        val jvmTest by getting {
-            jvmToolchain(21)
+        getByName("jvmTest") {
+            jvmToolchain(25)
             dependencies {
                 implementation(libs.kotlin.test.junit5)
                 implementation(libs.kotlinx.coroutines.test)
@@ -107,19 +103,19 @@ kotlin {
             }
         }
 
-        val jsMain by getting {
+        getByName("jsMain") {
             dependencies {
                 implementation(libs.ktor.client.js)
             }
         }
 
-        val macMain by getting {
+        getByName("macMain") {
             dependencies {
                 implementation(libs.ktor.client.darwin)
             }
         }
 
-        val winMain by getting {
+        getByName("winMain") {
             dependencies {
                 implementation(libs.ktor.client.winhttp)
             }
@@ -195,12 +191,12 @@ publishing {
     }
 }
 
-val jvmTest by tasks.existing(Test::class) {
+tasks.named<Test>("jvmTest") {
     useJUnitPlatform()
 }
 
-val signingKey: String? by project
-val signingPassword: String? by project
+val signingKey = project.findProperty("signingKey") as String?
+val signingPassword = project.findProperty("signingPassword") as String?
 
 signing {
     if (signingKey != null && signingPassword != null) {

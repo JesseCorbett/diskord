@@ -129,3 +129,56 @@ public data class GuildScheduledEventRecurrenceRuleNWeekday(
     @SerialName("n") val n: Int,
     @SerialName("day") val day: Int
 )
+
+@Serializable(with = RecurrenceRuleFrequencySerializer::class)
+public enum class RecurrenceRuleFrequency(public override val code: Int) : CodeEnum {
+    UNKNOWN(-1),
+    YEARLY(0),
+    MONTHLY(1),
+    WEEKLY(2),
+    DAILY(3)
+}
+
+public class RecurrenceRuleFrequencySerializer : CodeEnumSerializer<RecurrenceRuleFrequency>(
+    RecurrenceRuleFrequency.UNKNOWN,
+    RecurrenceRuleFrequency.entries.toTypedArray()
+)
+
+@Serializable(with = RecurrenceRuleWeekdaySerializer::class)
+public enum class RecurrenceRuleWeekday(public override val code: Int) : CodeEnum {
+    UNKNOWN(-1),
+    MONDAY(0),
+    TUESDAY(1),
+    WEDNESDAY(2),
+    THURSDAY(3),
+    FRIDAY(4),
+    SATURDAY(5),
+    SUNDAY(6)
+}
+
+public class RecurrenceRuleWeekdaySerializer : CodeEnumSerializer<RecurrenceRuleWeekday>(
+    RecurrenceRuleWeekday.UNKNOWN,
+    RecurrenceRuleWeekday.entries.toTypedArray()
+)
+
+@Serializable(with = RecurrenceRuleMonthSerializer::class)
+public enum class RecurrenceRuleMonth(public override val code: Int) : CodeEnum {
+    UNKNOWN(-1),
+    JANUARY(1),
+    FEBRUARY(2),
+    MARCH(3),
+    APRIL(4),
+    MAY(5),
+    JUNE(6),
+    JULY(7),
+    AUGUST(8),
+    SEPTEMBER(9),
+    OCTOBER(10),
+    NOVEMBER(11),
+    DECEMBER(12)
+}
+
+public class RecurrenceRuleMonthSerializer : CodeEnumSerializer<RecurrenceRuleMonth>(
+    RecurrenceRuleMonth.UNKNOWN,
+    RecurrenceRuleMonth.entries.toTypedArray()
+)

@@ -2,7 +2,9 @@ package com.jessecorbett.diskord.internal.client
 
 import com.jessecorbett.diskord.api.DiscordUserType
 import com.jessecorbett.diskord.api.application.ApplicationClient
+import com.jessecorbett.diskord.api.application.CreateApplicationEmoji
 import com.jessecorbett.diskord.api.application.DynamicField
+import com.jessecorbett.diskord.api.application.PatchApplicationEmoji
 import com.jessecorbett.diskord.api.application.ProfileData
 import com.jessecorbett.diskord.api.application.UpdateApplicationIdentityProfile
 import com.jessecorbett.diskord.api.common.PatchApplication
@@ -11,7 +13,8 @@ import io.ktor.http.*
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNotNull
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class ApplicationClientMockTest {
 
@@ -193,5 +196,68 @@ class ApplicationClientMockTest {
         appClient.deleteApplicationIdentity("user_456", "steam", "76561198000000000")
         assertEquals("/api/v10/users/user_456/application-identities/app_123/steam/76561198000000000/delete", requestedPath)
         assertEquals(HttpMethod.Post, requestedMethod)
+    }
+
+    @Test
+    fun testOAuth2AndApplicationEmojisAndOmitNulls() = runTest {
+        val sampleAuthJson = """
+            {
+                "application": $sampleApplicationJson,
+                "scopes": ["identify"],
+                "expires": "2026-12-31T00:00:00Z"
+            }
+        """.trimIndent()
+        val sampleEmojiJson = """{"id":"em_1","name":"sparkle","roles":[]}"""
+
+        var requestedPath: String? = null
+        var requestBody: String? = null
+
+        val engine = MockEngine { request ->
+            requestedPath = request.url.fullPath
+            requestBody = request.body.toByteArray().decodeToString()
+            val content = when {
+                request.url.encodedPath.endsWith("/oauth2/@me") -> sampleAuthJson
+                request.url.encodedPath.contains("/emojis") -> sampleEmojiJson
+                request.url.encodedPath.endsWith("/profile") -> ""
+                else -> sampleApplicationJson
+            }
+            respond(
+                content = content,
+                status = if (content.isEmpty()) HttpStatusCode.NoContent else HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, "application/json")
+            )
+        }
+
+        val restClient = DefaultRestClient(DiscordUserType.BOT, "token", engine = engine)
+        val appClient = ApplicationClient("app_123", restClient)
+
+        val botApp = appClient.getCurrentBotApplicationInformation()
+        assertEquals("/api/v10/oauth2/applications/@me", requestedPath)
+        assertEquals("app_123", botApp.id)
+
+        val auth = appClient.getCurrentAuthorizationInformation()
+        assertEquals("/api/v10/oauth2/@me", requestedPath)
+        assertEquals(listOf("identify"), auth.scopes)
+
+        appClient.editCurrentApplication(PatchApplication(description = "Only desc"))
+        assertEquals("""{"description":"Only desc"}""", requestBody)
+
+        appClient.createEmoji(CreateApplicationEmoji("sparkle", "data:image/png;base64,abc"))
+        assertEquals("/api/v10/applications/app_123/emojis", requestedPath)
+        assertFalse(requestBody!!.contains("roles"))
+
+        appClient.updateEmoji("em_1", PatchApplicationEmoji("sparkle2"))
+        assertEquals("/api/v10/applications/app_123/emojis/em_1", requestedPath)
+        assertEquals("""{"name":"sparkle2"}""", requestBody)
+
+        appClient.updateApplicationIdentityProfile(
+            "user_456",
+            "steam_789",
+            UpdateApplicationIdentityProfile(
+                data = ProfileData(dynamic = listOf(DynamicField.StringField("clan", "TopTier")))
+            )
+        )
+        assertTrue(requestBody!!.contains("\"type\":1"))
+        assertFalse(requestBody!!.contains("\"username\""))
     }
 }

@@ -9,5 +9,5 @@ import kotlinx.serialization.Serializable
 public data class ActiveThreads(
     @SerialName("threads") val threads: List<GuildThread>,
     @SerialName("members") val members: List<ThreadMember>,
-    @SerialName("has_more") val hasMore: Boolean,
+    @SerialName("has_more") val hasMore: Boolean = false,
 )

@@ -15,3 +15,8 @@ public data class VoiceChannelEffectSend(
     @SerialName("sound_id") val soundId: String? = null,
     @SerialName("sound_volume") val soundVolume: Double? = null
 )
+
+public enum class VoiceChannelEffectAnimationType(public val code: Int) {
+    PREMIUM(0),
+    BASIC(1)
+}

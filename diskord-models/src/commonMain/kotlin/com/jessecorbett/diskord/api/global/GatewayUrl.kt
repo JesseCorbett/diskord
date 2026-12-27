@@ -35,5 +35,6 @@ public data class GatewayBotUrl(
 public data class SessionStartLimit(
     @SerialName("total") val totalSessions: Int,
     @SerialName("remaining") val remainingSessions: Int,
-    @SerialName("reset_after") val sessionLimitResetsIn: Int // Passed as int millis
+    @SerialName("reset_after") val sessionLimitResetsIn: Int, // Passed as int millis
+    @SerialName("max_concurrency") val maxConcurrency: Int = 1
 )

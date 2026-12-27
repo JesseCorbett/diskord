@@ -4,7 +4,6 @@ import com.jessecorbett.diskord.DiskordDsl
 import com.jessecorbett.diskord.api.automod.AutoModerationRule
 import com.jessecorbett.diskord.api.common.*
 import com.jessecorbett.diskord.api.event.GuildScheduledEvent
-import com.jessecorbett.diskord.api.event.GuildScheduledEventUser
 import com.jessecorbett.diskord.api.gateway.events.*
 import com.jessecorbett.diskord.api.gateway.model.GatewayIntent
 import com.jessecorbett.diskord.api.interaction.Interaction
@@ -77,7 +76,7 @@ public interface EventDispatcher {
     /**
      * Called when a message is pinned or unpinned in a channel.
      *
-     * @param handler The deleted channel.
+     * @param handler The pin update details.
      */
     @DiskordDsl
     public fun onChannelPinsUpdate(handler: suspend (ChannelPinUpdate) -> Unit)
@@ -403,10 +402,13 @@ public interface EventDispatcher {
     /**
      * Called when a new interaction is created.
      *
-     * @param handler The updated webhook.
+     * @param handler The created interaction.
      */
     @DiskordDsl
     public fun onInteractionCreate(handler: suspend (Interaction) -> Unit)
+
+    @DiskordDsl
+    public fun onRateLimited(handler: suspend (RateLimited) -> Unit) {}
 
     @DiskordDsl
     public fun onApplicationCommandPermissionsUpdate(handler: suspend (GuildCommandPermissions) -> Unit) {}
@@ -454,10 +456,10 @@ public interface EventDispatcher {
     public fun onGuildScheduledEventDelete(handler: suspend (GuildScheduledEvent) -> Unit) {}
 
     @DiskordDsl
-    public fun onGuildScheduledEventUserAdd(handler: suspend (GuildScheduledEventUser) -> Unit) {}
+    public fun onGuildScheduledEventUserAdd(handler: suspend (GuildScheduledEventUserEvent) -> Unit) {}
 
     @DiskordDsl
-    public fun onGuildScheduledEventUserRemove(handler: suspend (GuildScheduledEventUser) -> Unit) {}
+    public fun onGuildScheduledEventUserRemove(handler: suspend (GuildScheduledEventUserEvent) -> Unit) {}
 
     @DiskordDsl
     public fun onGuildSoundboardSoundCreate(handler: suspend (SoundboardSound) -> Unit) {}
@@ -809,6 +811,12 @@ internal class EventDispatcherImpl(private val dispatcherScope: CoroutineScope) 
         }
     }
 
+    override fun onRateLimited(handler: suspend (RateLimited) -> Unit) {
+        listeners += forEvent(DiscordEvent.RATE_LIMITED) {
+            handler(defaultJson.decodeFromJsonElement(RateLimited.serializer(), it))
+        }
+    }
+
     override fun onApplicationCommandPermissionsUpdate(handler: suspend (GuildCommandPermissions) -> Unit) {
         listeners += forEvent(DiscordEvent.APPLICATION_COMMAND_PERMISSIONS_UPDATE) {
             handler(defaultJson.decodeFromJsonElement(GuildCommandPermissions.serializer(), it))
@@ -899,15 +907,15 @@ internal class EventDispatcherImpl(private val dispatcherScope: CoroutineScope) 
         }
     }
 
-    override fun onGuildScheduledEventUserAdd(handler: suspend (GuildScheduledEventUser) -> Unit) {
+    override fun onGuildScheduledEventUserAdd(handler: suspend (GuildScheduledEventUserEvent) -> Unit) {
         listeners += forEvent(DiscordEvent.GUILD_SCHEDULED_EVENT_USER_ADD) {
-            handler(defaultJson.decodeFromJsonElement(GuildScheduledEventUser.serializer(), it))
+            handler(defaultJson.decodeFromJsonElement(GuildScheduledEventUserEvent.serializer(), it))
         }
     }
 
-    override fun onGuildScheduledEventUserRemove(handler: suspend (GuildScheduledEventUser) -> Unit) {
+    override fun onGuildScheduledEventUserRemove(handler: suspend (GuildScheduledEventUserEvent) -> Unit) {
         listeners += forEvent(DiscordEvent.GUILD_SCHEDULED_EVENT_USER_REMOVE) {
-            handler(defaultJson.decodeFromJsonElement(GuildScheduledEventUser.serializer(), it))
+            handler(defaultJson.decodeFromJsonElement(GuildScheduledEventUserEvent.serializer(), it))
         }
     }
 
@@ -1028,7 +1036,15 @@ internal class EventDispatcherImpl(private val dispatcherScope: CoroutineScope) 
     private fun forEvent(discordEvent: DiscordEvent, block: suspend (JsonElement) -> Unit): (DiscordEvent, JsonElement) -> Job? {
         return { event, json ->
             if (event == discordEvent) {
-                dispatcherScope.launch { block(json) }
+                dispatcherScope.launch {
+                    try {
+                        block(json)
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        logger.warn(e) { "Dispatched event $event caused exception" }
+                    }
+                }
             } else {
                 null
             }

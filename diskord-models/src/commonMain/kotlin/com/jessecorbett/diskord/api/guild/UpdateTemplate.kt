@@ -5,6 +5,6 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 public data class UpdateTemplate(
-    @SerialName("name") val name: String?,
-    @SerialName("description") val description: String?
+    @SerialName("name") val name: String? = null,
+    @SerialName("description") val description: String? = null
 )

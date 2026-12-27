@@ -15,7 +15,7 @@ public data class VoiceState(
     @SerialName("self_mute") val userSelfIsMuted: Boolean,
     @SerialName("self_deaf") val userIsSelfDeafened: Boolean,
     @SerialName("self_stream") val userIsStreaming: Boolean? = null,
-    @SerialName("self_video") val userHasCameraActive: Boolean,
+    @SerialName("self_video") val userHasCameraActive: Boolean = false,
     @SerialName("suppress") val userIsMutedByCurrentUser: Boolean,
     @SerialName("request_to_speak_timestamp") val requestToSpeakTimestamp: String? = null
 )

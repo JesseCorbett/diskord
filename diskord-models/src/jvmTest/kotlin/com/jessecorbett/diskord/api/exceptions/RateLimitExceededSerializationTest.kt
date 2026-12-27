@@ -42,12 +42,13 @@ class RateLimitExceededSerializationTest {
 
     @Test
     fun testRoundTripRateLimitExceeded() {
-        val original = RateLimitExceeded("Slow down", 0.75, false)
+        val original = RateLimitExceeded("Slow down", 0.75, false, code = 20028)
         val encoded = defaultJson.encodeToString(RateLimitExceeded.serializer(), original)
         val decoded = defaultJson.decodeFromString(RateLimitExceeded.serializer(), encoded)
 
         assertEquals(original.message, decoded.message)
         assertEquals(original.retryAfterSeconds, decoded.retryAfterSeconds)
         assertEquals(original.isGlobal, decoded.isGlobal)
+        assertEquals(20028, decoded.code)
     }
 }

@@ -104,7 +104,7 @@ public data class CreateAutoModerationRule(
     @SerialName("trigger_type") val triggerType: AutoModerationTriggerType,
     @SerialName("trigger_metadata") val triggerMetadata: TriggerMetadata? = null,
     @SerialName("actions") val actions: List<AutoModerationAction>,
-    @SerialName("enabled") val enabled: Boolean = true,
+    @SerialName("enabled") val enabled: Boolean = false,
     @SerialName("exempt_roles") val exemptRoles: List<String>? = null,
     @SerialName("exempt_channels") val exemptChannels: List<String>? = null
 )

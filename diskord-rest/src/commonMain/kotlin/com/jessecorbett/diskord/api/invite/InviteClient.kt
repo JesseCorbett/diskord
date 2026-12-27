@@ -1,11 +1,17 @@
 package com.jessecorbett.diskord.api.invite
 
+import com.jessecorbett.diskord.api.channel.FileData
 import com.jessecorbett.diskord.api.common.Invite
 import com.jessecorbett.diskord.internal.client.RestClient
 import com.jessecorbett.diskord.util.DiskordInternals
 import io.ktor.client.call.*
+import io.ktor.client.request.forms.MultiPartFormDataContent
+import io.ktor.client.request.forms.formData
 import io.ktor.client.request.header
 import io.ktor.client.request.setBody
+import io.ktor.http.Headers
+import io.ktor.http.HttpHeaders
+import io.ktor.http.encodeURLParameter
 
 /**
  * A REST client for a specific invite
@@ -20,7 +26,7 @@ public class InviteClient(public val inviteCode: String, client: RestClient) : R
      * Get this invite.
      *
      * @param withCounts Whether to include approximate member counts.
-     * @param withExpiration Whether to include expiration timestamp.
+     * @param withExpiration Legacy parameter (no longer required by Discord API v10).
      * @param guildScheduledEventId The scheduled event to include with the invite.
      * @return This invite.
      * @throws com.jessecorbett.diskord.api.exceptions.DiscordException
@@ -35,7 +41,7 @@ public class InviteClient(public val inviteCode: String, client: RestClient) : R
         if (withExpiration) params += "with_expiration=true"
         if (guildScheduledEventId != null) params += "guild_scheduled_event_id=$guildScheduledEventId"
         val query = if (params.isNotEmpty()) "?" + params.joinToString("&") else ""
-        return GET("/invites/$inviteCode$query").body()
+        return GET("/invites/$inviteCode", query).body()
     }
 
     /**
@@ -47,7 +53,7 @@ public class InviteClient(public val inviteCode: String, client: RestClient) : R
      */
     public suspend fun deleteInvite(reason: String? = null): Invite {
         return DELETE("/invites/$inviteCode") {
-            if (reason != null) header("X-Audit-Log-Reason", reason)
+            if (reason != null) header("X-Audit-Log-Reason", reason.encodeURLParameter(spaceToPlus = false))
         }.body()
     }
 
@@ -59,6 +65,47 @@ public class InviteClient(public val inviteCode: String, client: RestClient) : R
      */
     public suspend fun getTargetUsers(): String {
         return GET("/invites/$inviteCode/target-users").body()
+    }
+
+    /**
+     * Updates the users allowed to see and accept this invite by uploading a CSV file.
+     *
+     * @param targetUsersFile CSV file with a single column of user IDs.
+     * @throws com.jessecorbett.diskord.api.exceptions.DiscordException
+     */
+    public suspend fun updateTargetUsers(targetUsersFile: FileData) {
+        PUT("/invites/$inviteCode/target-users") {
+            setBody(MultiPartFormDataContent(formData {
+                append("target_users_file", targetUsersFile.packet, Headers.build {
+                    append(HttpHeaders.ContentType, targetUsersFile.contentType ?: "text/csv")
+                    append(
+                        HttpHeaders.ContentDisposition,
+                        """form-data; name="target_users_file"; filename="${targetUsersFile.filename}""""
+                    )
+                })
+            }))
+        }.body<Unit>()
+    }
+
+    /**
+     * Updates the users allowed to see and accept this invite from a CSV string.
+     *
+     * @param csvContent CSV text with a `user_id` column of user IDs.
+     * @param filename Filename to send in the multipart form upload.
+     * @throws com.jessecorbett.diskord.api.exceptions.DiscordException
+     */
+    public suspend fun updateTargetUsers(csvContent: String, filename: String = "target_users.csv") {
+        PUT("/invites/$inviteCode/target-users") {
+            setBody(MultiPartFormDataContent(formData {
+                append("target_users_file", csvContent.encodeToByteArray(), Headers.build {
+                    append(HttpHeaders.ContentType, "text/csv")
+                    append(
+                        HttpHeaders.ContentDisposition,
+                        """form-data; name="target_users_file"; filename="$filename""""
+                    )
+                })
+            }))
+        }.body<Unit>()
     }
 
     /**

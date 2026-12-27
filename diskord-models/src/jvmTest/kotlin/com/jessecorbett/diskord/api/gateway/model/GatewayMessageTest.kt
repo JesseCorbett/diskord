@@ -1,13 +1,23 @@
 package com.jessecorbett.diskord.api.gateway.model
 
+import com.jessecorbett.diskord.api.common.UserStatus
 import com.jessecorbett.diskord.api.gateway.commands.Identify
 import com.jessecorbett.diskord.api.gateway.commands.IdentifyProperties
+import com.jessecorbett.diskord.api.gateway.commands.IdentifyShard
+import com.jessecorbett.diskord.api.gateway.commands.RequestGuildMembers
 import com.jessecorbett.diskord.api.gateway.commands.Resume
+import com.jessecorbett.diskord.api.gateway.commands.UpdateStatus
 import com.jessecorbett.diskord.util.defaultJson
+import com.jessecorbett.diskord.util.omitNullsJson
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.encodeToJsonElement
+import kotlinx.serialization.json.jsonObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class GatewayMessageTest {
 
@@ -24,6 +34,8 @@ class GatewayMessageTest {
         assertEquals(OpCode.INVALID_SESSION, defaultJson.decodeFromString(OpCodeSerializer, "9"))
         assertEquals(OpCode.HELLO, defaultJson.decodeFromString(OpCodeSerializer, "10"))
         assertEquals(OpCode.HEARTBEAT_ACK, defaultJson.decodeFromString(OpCodeSerializer, "11"))
+        assertEquals(OpCode.REQUEST_SOUNDBOARD_SOUNDS, defaultJson.decodeFromString(OpCodeSerializer, "31"))
+        assertEquals(OpCode.REQUEST_CHANNEL_INFO, defaultJson.decodeFromString(OpCodeSerializer, "43"))
         assertEquals(OpCode.UNKNOWN, defaultJson.decodeFromString(OpCodeSerializer, "999"))
 
         assertEquals("1", defaultJson.encodeToString(OpCodeSerializer, OpCode.HEARTBEAT))
@@ -126,5 +138,90 @@ class GatewayMessageTest {
         assertEquals(ActivityType.UNKNOWN, defaultJson.decodeFromString(ActivityTypeSerializer, "99"))
 
         assertEquals("0", defaultJson.encodeToString(ActivityTypeSerializer, ActivityType.GAME))
+    }
+
+    @Test
+    fun testHeartbeatAckWithoutDataPayloadDeserializes() {
+        val decoded = defaultJson.decodeFromString(GatewayMessage.serializer(), """{"op": 11}""")
+        assertEquals(OpCode.HEARTBEAT_ACK, decoded.opCode)
+        assertNull(decoded.dataPayload)
+        assertNull(decoded.sequenceNumber)
+        assertNull(decoded.event)
+    }
+
+    @Test
+    fun testActivityButtonsDeserializeBothStringAndObjectFormats() {
+        val receivedJson = """
+            {
+                "name": "Spotify",
+                "type": 2,
+                "buttons": ["Listen on Spotify", "View Profile"],
+                "assets": {
+                    "large_image": "spotify:abc",
+                    "large_text": "Album",
+                    "large_url": "https://example.com/large",
+                    "small_image": "spotify:def",
+                    "small_text": "Artist",
+                    "small_url": "https://example.com/small",
+                    "invite_cover_image": "cover_123"
+                }
+            }
+        """.trimIndent()
+
+        val received = defaultJson.decodeFromString(UserStatusActivity.serializer(), receivedJson)
+        assertEquals(2, received.buttons?.size)
+        assertEquals(ActivityButton("Listen on Spotify", null), received.buttons?.get(0))
+        assertEquals(ActivityButton("View Profile", null), received.buttons?.get(1))
+        assertEquals("https://example.com/large", received.assets?.largeUrl)
+        assertEquals("https://example.com/small", received.assets?.smallUrl)
+        assertEquals("cover_123", received.assets?.inviteCoverImage)
+
+        val outgoing = UserStatusActivity(
+            name = "My App",
+            type = ActivityType.GAME,
+            buttons = listOf(ActivityButton("Visit", "https://example.com"))
+        )
+        val encoded = defaultJson.encodeToString(UserStatusActivity.serializer(), outgoing)
+        val roundTripped = defaultJson.decodeFromString(UserStatusActivity.serializer(), encoded)
+        assertEquals(listOf(ActivityButton("Visit", "https://example.com")), roundTripped.buttons)
+    }
+
+    @Test
+    fun testUpdateStatusUsesLongIdleSinceAndPreservesNull() {
+        val epochMs = 1_735_300_000_000L
+        val status = UpdateStatus(
+            idleSince = epochMs,
+            activities = emptyList(),
+            status = UserStatus.IDLE,
+            isAfk = true
+        )
+        val encoded = defaultJson.encodeToString(UpdateStatus.serializer(), status)
+        val decoded = defaultJson.decodeFromString(UpdateStatus.serializer(), encoded)
+        assertEquals(epochMs, decoded.idleSince)
+
+        val notIdle = UpdateStatus(idleSince = null, activities = emptyList(), status = UserStatus.ONLINE, isAfk = false)
+        val notIdleObj = defaultJson.encodeToJsonElement(notIdle).jsonObject
+        assertEquals(JsonNull, notIdleObj["since"])
+    }
+
+    @Test
+    fun testIdentifyShardAndRequestGuildMembersWithOmitNullsJson() {
+        val identifyShard = IdentifyShard(
+            token = "tok",
+            shard = listOf(0, 1),
+            intents = GatewayIntents.of(GatewayIntent.GUILDS)
+        )
+        val identifyObj = omitNullsJson.encodeToJsonElement(identifyShard).jsonObject
+        assertTrue("properties" in identifyObj, "Required properties must be encoded even with omitNullsJson")
+        assertFalse("presence" in identifyObj)
+        assertFalse("capabilities" in identifyObj)
+
+        val req = RequestGuildMembers(snowflakeId = "12345", userIds = listOf("999"))
+        val reqObj = omitNullsJson.encodeToJsonElement(req).jsonObject
+        assertTrue("guild_id" in reqObj)
+        assertTrue("user_ids" in reqObj)
+        assertFalse("query" in reqObj)
+        assertFalse("limit" in reqObj)
+        assertFalse("nonce" in reqObj)
     }
 }

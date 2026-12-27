@@ -6,6 +6,8 @@ import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
 import kotlinx.serialization.descriptors.SerialDescriptor
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
+import kotlinx.serialization.json.JsonDecoder
+import kotlinx.serialization.json.jsonPrimitive
 
 public enum class Permission(internal val mask: Long) {
     /**
@@ -326,9 +328,16 @@ public enum class Permission(internal val mask: Long) {
     SEND_VOICE_MESSAGES(1L shl 46),
 
     /**
+     * Allows setting voice channel status.
+     *
+     * Channel Type(s): Voice
+     */
+    SET_VOICE_CHANNEL_STATUS(1L shl 48),
+
+    /**
      * Allows sending polls.
      *
-     * Channel Type(s): Text, Voice
+     * Channel Type(s): Text, Voice, Stage
      */
     SEND_POLLS(1L shl 49),
 
@@ -337,7 +346,21 @@ public enum class Permission(internal val mask: Long) {
      *
      * Channel Type(s): Text, Voice, Stage
      */
-    USE_EXTERNAL_APPS(1L shl 50);
+    USE_EXTERNAL_APPS(1L shl 50),
+
+    /**
+     * Allows pinning and unpinning messages.
+     *
+     * Channel Type(s): Text
+     */
+    PIN_MESSAGES(1L shl 51),
+
+    /**
+     * Allows bypassing slowmode restrictions.
+     *
+     * Channel Type(s): Text, Voice, Stage
+     */
+    BYPASS_SLOWMODE(1L shl 52);
 }
 
 @Serializable(with = PermissionsSerializer::class)
@@ -358,7 +381,8 @@ public data class Permissions(val value: Long) {
 
     public operator fun plus(permissions: Permissions): Permissions = plus(permissions.value)
 
-    public operator fun plus(permissions: Collection<Permission>): Unit = permissions.forEach { plus(it.mask) }
+    public operator fun plus(permissions: Collection<Permission>): Permissions =
+        Permissions(permissions.fold(value) { acc, permission -> acc or permission.mask })
 
     public operator fun plus(permission: Permission): Permissions = plus(permission.mask)
 
@@ -366,7 +390,8 @@ public data class Permissions(val value: Long) {
 
     public operator fun minus(permissions: Permissions): Permissions = minus(permissions.value)
 
-    public operator fun minus(permissions: Collection<Permission>): Unit = permissions.forEach { minus(it.mask) }
+    public operator fun minus(permissions: Collection<Permission>): Permissions =
+        Permissions(permissions.fold(value) { acc, permission -> acc and permission.mask.inv() })
 
     public operator fun minus(permission: Permission): Permissions = minus(permission.mask)
 
@@ -378,17 +403,29 @@ public data class Permissions(val value: Long) {
         public val NONE: Permissions = Permissions(0)
 
         public fun of(vararg permissions: Permission): Permissions {
-            return Permissions(permissions.map { permission -> permission.mask }.reduce { left, right -> left or right })
+            return Permissions(permissions.fold(0L) { acc, permission -> acc or permission.mask })
         }
 
         private operator fun Long.contains(permission: Permission) = this and permission.mask == permission.mask
     }
 }
 
+@Serializable
+public data class PermissionsResponse(
+    @SerialName("permissions") val permissions: Permissions
+)
+
 public object PermissionsSerializer : KSerializer<Permissions> {
-    override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("Permissions", PrimitiveKind.LONG)
+    override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("Permissions", PrimitiveKind.STRING)
 
-    override fun deserialize(decoder: Decoder): Permissions = Permissions(decoder.decodeLong())
+    override fun deserialize(decoder: Decoder): Permissions {
+        val raw = if (decoder is JsonDecoder) {
+            decoder.decodeJsonElement().jsonPrimitive.content
+        } else {
+            decoder.decodeString()
+        }
+        return Permissions(raw.toLong())
+    }
 
-    override fun serialize(encoder: Encoder, value: Permissions): Unit = encoder.encodeLong(value.value)
+    override fun serialize(encoder: Encoder, value: Permissions): Unit = encoder.encodeString(value.value.toString())
 }

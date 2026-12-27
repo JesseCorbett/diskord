@@ -6,6 +6,7 @@ import com.jessecorbett.diskord.util.DiskordInternals
 import com.jessecorbett.diskord.util.defaultJson
 import io.ktor.client.call.*
 import io.ktor.client.request.*
+import io.ktor.http.encodeURLParameter
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.JsonObject
 
@@ -41,26 +42,45 @@ public class GlobalClient(client: RestClient) : RestClient by client {
      * @return The created guild.
      * @throws com.jessecorbett.diskord.api.exceptions.DiscordException
      */
-    public suspend fun createGuild(guild: CreateGuild): Guild = POST("/guilds") { setBody(guild) }.body()
+    @Deprecated("Discord removed the Create Guild endpoint from API v10.")
+    public suspend fun createGuild(guild: CreateGuild): Guild =
+        POST("/guilds", omitNulls = true) { setBody(guild) }.body()
 
     /**
      * Get an invite.
      *
      * @param inviteCode The invite's code.
+     * @param withCounts Whether to include approximate member counts.
+     * @param guildScheduledEventId The scheduled event to include with the invite.
      *
      * @return The invite.
      * @throws com.jessecorbett.diskord.api.exceptions.DiscordException
      */
-    public suspend fun getInvite(inviteCode: String): Invite = GET("/invites", "/$inviteCode").body()
+    public suspend fun getInvite(
+        inviteCode: String,
+        withCounts: Boolean = false,
+        guildScheduledEventId: String? = null
+    ): Invite {
+        val params = mutableListOf<String>()
+        if (withCounts) params += "with_counts=true"
+        if (guildScheduledEventId != null) params += "guild_scheduled_event_id=$guildScheduledEventId"
+        val query = if (params.isNotEmpty()) "?" + params.joinToString("&") else ""
+        return GET("/invites", "/$inviteCode$query").body()
+    }
 
     /**
      * Delete an invite.
      *
      * @param inviteCode The invite's code.
+     * @param reason The 1-512 character audit log reason.
      *
+     * @return The deleted [Invite].
      * @throws com.jessecorbett.diskord.api.exceptions.DiscordException
      */
-    public suspend fun deleteInvite(inviteCode: String): Unit = DELETE("/invites", "/$inviteCode").body()
+    public suspend fun deleteInvite(inviteCode: String, reason: String? = null): Invite =
+        DELETE("/invites", "/$inviteCode") {
+            if (reason != null) header("X-Audit-Log-Reason", reason.encodeURLParameter(spaceToPlus = false))
+        }.body()
 
     /**
      * Get a user.
@@ -81,28 +101,34 @@ public class GlobalClient(client: RestClient) : RestClient by client {
      * @throws com.jessecorbett.diskord.api.exceptions.DiscordException
      */
     public suspend fun modifyUser(user: ModifyUser): User {
-        return PATCH("/users", "/@me") { setBody(user) }.body()
+        return PATCH("/users", "/@me", omitNulls = true) { setBody(user) }.body()
     }
 
     /**
      * Get a list of guilds that the current user is in.
      *
-     * @param limit The max number of guilds to return. Defaults to 100.
+     * @param limit The max number of guilds to return (1-200). Defaults to 200.
      * @param before Specifies the query to only return guilds before this one.
      * @param after Specifies the query to only return guilds after this one.
+     * @param withCounts Whether to include approximate member and presence counts.
+     * @param shard Only return guilds in this shard (0 to max_concurrency - 1; required for large bot sharding).
      *
      * @return A list of partial guilds matching the query.
      * @throws com.jessecorbett.diskord.api.exceptions.DiscordException
      */
-    public suspend fun getGuilds(limit: Int = 100, before: String? = null, after: String? = null): List<PartialGuild> {
-        var path = "?limit=$limit"
-        if (before != null) {
-            path += "&before=$before"
-        }
-        if (after != null) {
-            path += "&after=$after"
-        }
-        return GET("/users/@me/guilds", path).body()
+    public suspend fun getGuilds(
+        limit: Int = 200,
+        before: String? = null,
+        after: String? = null,
+        withCounts: Boolean = false,
+        shard: Int? = null
+    ): List<PartialGuild> {
+        val params = mutableListOf("limit=$limit")
+        if (before != null) params += "before=$before"
+        if (after != null) params += "after=$after"
+        if (shard != null) params += "shard=$shard"
+        if (withCounts) params += "with_counts=true"
+        return GET("/users/@me/guilds", "?" + params.joinToString("&")).body()
     }
 
     /**

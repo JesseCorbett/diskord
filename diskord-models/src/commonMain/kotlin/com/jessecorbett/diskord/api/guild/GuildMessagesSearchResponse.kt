@@ -13,5 +13,8 @@ public data class GuildMessagesSearchResponse(
     @SerialName("threads") val threads: List<Channel> = emptyList(),
     @SerialName("members") val members: List<ThreadMember> = emptyList(),
     @SerialName("doing_deep_historical_index") val doingDeepHistoricalIndex: Boolean = false,
-    @SerialName("documents_indexed") val documentsIndexed: Int? = null
+    @SerialName("documents_indexed") val documentsIndexed: Int? = null,
+    @SerialName("message") val message: String? = null,
+    @SerialName("code") val code: Int? = null,
+    @SerialName("retry_after") val retryAfter: Double? = null
 )

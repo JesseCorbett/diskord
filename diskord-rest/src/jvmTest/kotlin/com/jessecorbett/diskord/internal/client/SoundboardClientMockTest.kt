@@ -133,7 +133,8 @@ class SoundboardClientMockTest {
         soundboardClient.modifyGuildSound(
             "guild_123",
             "sound_1",
-            ModifyGuildSoundboardSound(volume = 0.5)
+            ModifyGuildSoundboardSound(volume = 0.5),
+            reason = "Lower volume"
         )
         assertEquals("/api/v10/guilds/guild_123/soundboard-sounds/sound_1", requestedPath)
         assertEquals(HttpMethod.Patch, requestedMethod)
@@ -141,5 +142,33 @@ class SoundboardClientMockTest {
         soundboardClient.deleteGuildSound("guild_123", "sound_1")
         assertEquals("/api/v10/guilds/guild_123/soundboard-sounds/sound_1", requestedPath)
         assertEquals(HttpMethod.Delete, requestedMethod)
+    }
+
+    @Test
+    fun testModifyGuildSoundOmitsNullsAndEncodesReason() = runTest {
+        var requestBody: String? = null
+        var auditReason: String? = null
+
+        val engine = MockEngine { request ->
+            requestBody = request.body.toByteArray().decodeToString()
+            auditReason = request.headers["X-Audit-Log-Reason"]
+            respond(
+                content = sampleSoundJson,
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, "application/json")
+            )
+        }
+
+        val restClient = DefaultRestClient(DiscordUserType.BOT, "token", engine = engine)
+        val soundboardClient = SoundboardClient(restClient)
+
+        soundboardClient.modifyGuildSound(
+            "guild_123",
+            "sound_1",
+            ModifyGuildSoundboardSound(volume = 0.5),
+            reason = "Too loud"
+        )
+        assertEquals("""{"volume":0.5}""", requestBody)
+        assertEquals("Too%20loud", auditReason)
     }
 }

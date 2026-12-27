@@ -31,6 +31,11 @@ public enum class GatewayIntent(public val mask: Int, internal val privileged: B
      * - [DiscordEvent.THREAD_LIST_SYNC]
      * - [DiscordEvent.THREAD_MEMBER_UPDATE]
      * - [DiscordEvent.THREAD_MEMBERS_UPDATE]
+     * - [DiscordEvent.STAGE_INSTANCE_CREATE]
+     * - [DiscordEvent.STAGE_INSTANCE_UPDATE]
+     * - [DiscordEvent.STAGE_INSTANCE_DELETE]
+     * - [DiscordEvent.VOICE_CHANNEL_STATUS_UPDATE]
+     * - [DiscordEvent.VOICE_CHANNEL_START_TIME_UPDATE]
      */
     GUILDS(0x00000001),
 
@@ -113,6 +118,7 @@ public enum class GatewayIntent(public val mask: Int, internal val privileged: B
     /**
      * Subscribe to the following events:
      *
+     * - [DiscordEvent.VOICE_CHANNEL_EFFECT_SEND]
      * - [DiscordEvent.VOICE_STATE_UPDATE]
      */
     GUILD_VOICE_STATES(0x00000080),
@@ -182,7 +188,7 @@ public enum class GatewayIntent(public val mask: Int, internal val privileged: B
     DIRECT_MESSAGE_TYPING(0x00004000),
 
     /**
-     * Enables access to message content, embeds, attachments, and components.
+     * Enables access to message content, embeds, attachments, components, and polls.
      *
      * *Note: This intent is privileged and requires verification or portal enablement.*
      */

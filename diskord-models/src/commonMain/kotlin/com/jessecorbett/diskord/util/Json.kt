@@ -1,9 +1,12 @@
 package com.jessecorbett.diskord.util
 
+import com.jessecorbett.diskord.api.common.Channel
+import com.jessecorbett.diskord.api.common.UnknownChannel
 import com.jessecorbett.diskord.api.common.audit.AuditLogChange
 import com.jessecorbett.diskord.api.common.audit.AuditLogEntry
 import com.jessecorbett.diskord.api.common.audit.UnknownAuditLogChange
 import com.jessecorbett.diskord.api.common.audit.UnknownAuditLogEntry
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.modules.SerializersModule
 import kotlinx.serialization.modules.polymorphic
@@ -18,6 +21,9 @@ public val defaultJson: Json = Json {
     encodeDefaults = true
     coerceInputValues = true
     serializersModule = SerializersModule {
+        polymorphic(Channel::class) {
+            defaultDeserializer { UnknownChannel.serializer() }
+        }
         polymorphic(AuditLogEntry::class) {
             defaultDeserializer { UnknownAuditLogEntry.serializer() }
         }
@@ -28,9 +34,11 @@ public val defaultJson: Json = Json {
 }
 
 /**
- * Relaxed [Json] instance that omits null values from (de-)serialized objects
+ * Relaxed [Json] instance that omits null and default values from serialized objects
  */
+@OptIn(ExperimentalSerializationApi::class)
 @DiskordInternals
 public val omitNullsJson: Json = Json(defaultJson) {
     encodeDefaults = false
+    explicitNulls = false
 }
