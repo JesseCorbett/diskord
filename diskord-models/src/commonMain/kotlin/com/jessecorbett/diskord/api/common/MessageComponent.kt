@@ -114,10 +114,6 @@ public data class TextInput(
     @SerialName("value") public val presetValue: String? = null,
     @SerialName("id") public override val id: Int? = null
 ) : MessageComponent() {
-    @Deprecated("Use minLength instead.", ReplaceWith("minLength"))
-    public val mindLength: Int?
-        get() = minLength
-
     @EncodeDefault(EncodeDefault.Mode.ALWAYS)
     @SerialName("type")
     public override val type: Int = 4

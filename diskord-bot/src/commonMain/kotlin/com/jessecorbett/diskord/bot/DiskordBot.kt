@@ -3,17 +3,13 @@ package com.jessecorbett.diskord.bot
 import com.jessecorbett.diskord.AutoGateway
 import com.jessecorbett.diskord.DiskordDsl
 import com.jessecorbett.diskord.api.application.ApplicationClient
-import com.jessecorbett.diskord.api.channel.ChannelClient
 import com.jessecorbett.diskord.api.common.UserStatus
 import com.jessecorbett.diskord.api.gateway.GatewayDispatchEvent
 import com.jessecorbett.diskord.api.gateway.GatewaySession
 import com.jessecorbett.diskord.api.gateway.model.GatewayIntent
 import com.jessecorbett.diskord.api.gateway.model.GatewayIntents
 import com.jessecorbett.diskord.api.gateway.model.UserStatusActivity
-import com.jessecorbett.diskord.api.guild.GuildClient
 import com.jessecorbett.diskord.api.interaction.CommandClient
-import com.jessecorbett.diskord.api.user.UserClient
-import com.jessecorbett.diskord.api.webhook.WebhookClient
 import com.jessecorbett.diskord.bot.events.BotEvents
 import com.jessecorbett.diskord.bot.interaction.InteractionRouter
 import com.jessecorbett.diskord.bot.interaction.InteractionsBuilder
@@ -82,6 +78,7 @@ public class BotBuilder internal constructor(private val token: String) {
 
     private val eventConfigBlocks: MutableList<BotEvents.() -> Unit> = mutableListOf()
     private val interactionsBuilder = InteractionsBuilder()
+    private var interactionsConfigured: Boolean = false
     private var errorHandler: (suspend (Throwable) -> Unit)? = null
 
     public fun extraIntent(vararg intents: GatewayIntent) {
@@ -101,6 +98,7 @@ public class BotBuilder internal constructor(private val token: String) {
     }
 
     public fun interactions(block: InteractionsBuilder.() -> Unit) {
+        interactionsConfigured = true
         interactionsBuilder.apply(block)
     }
 
@@ -122,15 +120,15 @@ public class BotBuilder internal constructor(private val token: String) {
         val rootFlow: SharedFlow<GatewayDispatchEvent> = eventSource ?: sharedSink!!.asSharedFlow()
 
         val botEvents = if (errorHandler != null) {
-            BotEvents(rootFlow, botScope, errorHandler!!)
+            BotEvents(rootFlow, botScope, rest, errorHandler!!)
         } else {
-            BotEvents(rootFlow, botScope)
+            BotEvents(rootFlow, botScope, rest)
         }
 
         // Run user event blocks now so custom getters record required intents before gateway IDENTIFY
         eventConfigBlocks.forEach { it.invoke(botEvents) }
 
-        val router = interactionsBuilder.build()
+        val router = interactionsBuilder.build(syncGlobalWhenEmpty = interactionsConfigured)
         router.attach(botEvents, rest)
 
         val effectiveIntents = intentsOverride ?: (botEvents.requiredIntents + extraIntents)
@@ -162,14 +160,14 @@ public class BotBuilder internal constructor(private val token: String) {
  * [RestClient], and [AutoGateway].
  */
 public class DiskordBot internal constructor(
-    public val rest: RestClient,
+    public override val rest: RestClient,
     private val ownsRestClient: Boolean,
     public val botScope: CoroutineScope,
     public val events: BotEvents,
     public val interactions: InteractionRouter,
     public val intents: GatewayIntents,
     public val gateway: AutoGateway?
-) {
+) : RestClients {
     private val logger = KotlinLogging.logger {}
 
     @Volatile
@@ -177,13 +175,6 @@ public class DiskordBot internal constructor(
 
     public val isRunning: Boolean
         get() = started && (gateway?.isRunning ?: true)
-
-    public fun channel(channelId: String): ChannelClient = ChannelClient(channelId, rest)
-    public fun guild(guildId: String): GuildClient = GuildClient(guildId, rest)
-    public fun user(userId: String = "@me"): UserClient = UserClient(userId, rest)
-    public fun webhook(webhookId: String): WebhookClient = WebhookClient(webhookId, rest)
-    public fun application(applicationId: String): ApplicationClient = ApplicationClient(applicationId, rest)
-    public fun commands(applicationId: String): CommandClient = CommandClient(applicationId, rest)
 
     /**
      * Activates the event router, optionally syncs declared application commands, and connects the gateway.
@@ -195,21 +186,27 @@ public class DiskordBot internal constructor(
         }
         started = true
 
-        // Activate root -> typed SharedFlow routing BEFORE connecting so no early events are missed
-        events.activate()
+        try {
+            // Activate root -> typed SharedFlow routing BEFORE connecting so no early events are missed
+            events.activate()
 
-        if (interactions.autoSync &&
-            (interactions.declaration.hasGlobalCommands ||
-                interactions.declaration.guildCommands.isNotEmpty() ||
-                interactions.declaration.syncGlobalScope)
-        ) {
-            val app = UserClient(client = rest).getCurrentUser()
-            val registrar = InteractionRegistrar(CommandClient(app.id, rest))
-            val result = interactions.sync(registrar)
-            logger.info { "Synced application commands: $result" }
+            if (interactions.autoSync &&
+                (interactions.declaration.hasGlobalCommands ||
+                    interactions.declaration.guildCommands.isNotEmpty() ||
+                    interactions.declaration.syncGlobalScope)
+            ) {
+                val app = ApplicationClient(client = rest).getCurrentApplication()
+                val registrar = InteractionRegistrar(CommandClient(app.id, rest))
+                val result = interactions.sync(registrar)
+                logger.info { "Synced application commands: $result" }
+            }
+
+            gateway?.start()
+        } catch (t: Throwable) {
+            events.stop()
+            started = false
+            throw t
         }
-
-        gateway?.start()
     }
 
     /**

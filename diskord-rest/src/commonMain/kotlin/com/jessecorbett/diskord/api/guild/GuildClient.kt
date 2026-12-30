@@ -133,14 +133,6 @@ public class GuildClient(public val guildId: String, client: RestClient) : RestC
     }
 
     /**
-     * Delete this guild. Use with caution, cannot be undone.
-     *
-     * @throws com.jessecorbett.diskord.api.exceptions.DiscordException
-     */
-    @Deprecated("Guild deletion by bot accounts has been removed by Discord.")
-    public suspend fun deleteGuild(): Unit = DELETE("/guilds/$guildId").body()
-
-    /**
      * Get this guild's channels.
      *
      * @return The guild's channels.
@@ -648,31 +640,6 @@ public class GuildClient(public val guildId: String, client: RestClient) : RestC
     }
 
     /**
-     * Create a guild integration.
-     *
-     * @param guildIntegration The guild integration to create.
-     *
-     * @throws com.jessecorbett.diskord.api.exceptions.DiscordException
-     */
-    @Deprecated("Removed from Discord API v10.")
-    public suspend fun createIntegration(guildIntegration: CreateGuildIntegration) {
-        POST("/guilds/$guildId/integrations") { setBody(guildIntegration) }.body<Unit>()
-    }
-
-    /**
-     * Update a guild integration.
-     *
-     * @param guildIntegrationId The integration to update.
-     * @param guildIntegration The guild integration update.
-     *
-     * @throws com.jessecorbett.diskord.api.exceptions.DiscordException
-     */
-    @Deprecated("Removed from Discord API v10.")
-    public suspend fun updateIntegration(guildIntegrationId: String, guildIntegration: PatchGuildIntegration) {
-        PATCH("/guilds/$guildId/integrations", "/$guildIntegrationId") { setBody(guildIntegration) }.body<Unit>()
-    }
-
-    /**
      * Delete a guild integration.
      *
      * @param guildIntegrationId The integration to delete.
@@ -684,18 +651,6 @@ public class GuildClient(public val guildId: String, client: RestClient) : RestC
         DELETE("/guilds/$guildId/integrations", "/$guildIntegrationId") {
             auditLogReason(reason)
         }.body<Unit>()
-    }
-
-    /**
-     * Sync an integration.
-     *
-     * @param guildIntegrationId The integration to sync.
-     *
-     * @throws com.jessecorbett.diskord.api.exceptions.DiscordException
-     */
-    @Deprecated("Removed from Discord API v10.")
-    public suspend fun syncIntegration(guildIntegrationId: String) {
-        POST("/guilds/$guildId/integrations", "/$guildIntegrationId/sync").body<Unit>()
     }
 
     /**

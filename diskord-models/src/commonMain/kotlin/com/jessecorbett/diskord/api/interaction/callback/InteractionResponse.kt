@@ -34,8 +34,6 @@ public enum class InteractionCallbackType(public override val code: Int) : CodeE
     UPDATE_MESSAGE(7),
     APPLICATION_COMMAND_AUTOCOMPLETE_RESULT(8),
     MODAL(9),
-    @Deprecated("Deprecated by Discord in favor of ButtonStyle.Premium buttons.")
-    PREMIUM_REQUIRED(10),
     LAUNCH_ACTIVITY(12)
 }
 
@@ -53,7 +51,6 @@ public object InteractionResponseSerializer : KSerializer<InteractionResponse> {
     override val descriptor: SerialDescriptor = buildClassSerialDescriptor("InteractionResponse")
 
     override fun serialize(encoder: Encoder, value: InteractionResponse) {
-        @Suppress("DEPRECATION")
         when (value) {
             is PingResponse -> encoder.encodeSerializableValue(PingResponse.serializer(), value)
             is ChannelMessageWithSource -> encoder.encodeSerializableValue(ChannelMessageWithSource.serializer(), value)
@@ -62,7 +59,6 @@ public object InteractionResponseSerializer : KSerializer<InteractionResponse> {
             is UpdateMessage -> encoder.encodeSerializableValue(UpdateMessage.serializer(), value)
             is ApplicationCommandAutocompleteResult -> encoder.encodeSerializableValue(ApplicationCommandAutocompleteResult.serializer(), value)
             is CreateModalResult -> encoder.encodeSerializableValue(CreateModalResult.serializer(), value)
-            is PremiumRequired -> encoder.encodeSerializableValue(PremiumRequired.serializer(), value)
             is LaunchActivity -> encoder.encodeSerializableValue(LaunchActivity.serializer(), value)
         }
     }
@@ -72,7 +68,6 @@ public object InteractionResponseSerializer : KSerializer<InteractionResponse> {
         val element = jsonDecoder.decodeJsonElement()
         val type = element.jsonObject["type"]?.jsonPrimitive?.intOrNull
             ?: element.jsonObject["typeString"]?.jsonPrimitive?.intOrNull
-        @Suppress("DEPRECATION")
         val deserializer = when (type) {
             1 -> PingResponse.serializer()
             4 -> ChannelMessageWithSource.serializer()
@@ -81,7 +76,6 @@ public object InteractionResponseSerializer : KSerializer<InteractionResponse> {
             7 -> UpdateMessage.serializer()
             8 -> ApplicationCommandAutocompleteResult.serializer()
             9 -> CreateModalResult.serializer()
-            10 -> PremiumRequired.serializer()
             12 -> LaunchActivity.serializer()
             else -> error("Unknown InteractionResponse type: $type")
         }
@@ -190,19 +184,6 @@ public data class CreateModalResult(
     )
 }
 
-@Deprecated("Deprecated by Discord in favor of ButtonStyle.Premium buttons.")
-@Serializable
-public open class PremiumRequired(
-    @EncodeDefault(EncodeDefault.Mode.ALWAYS)
-    @SerialName("type") public override val type: Int = 10
-) : InteractionResponse() {
-    @Suppress("DEPRECATION")
-    override fun equals(other: Any?): Boolean = other is PremiumRequired
-    override fun hashCode(): Int = type
-    @Suppress("DEPRECATION")
-    public companion object : PremiumRequired()
-}
-
 @Serializable
 public open class LaunchActivity(
     @EncodeDefault(EncodeDefault.Mode.ALWAYS)
@@ -282,9 +263,8 @@ public enum class InteractionCommandCallbackDataFlag(internal val mask: Int) {
 
 private typealias Flag = InteractionCommandCallbackDataFlag
 private typealias Flags = InteractionCommandCallbackDataFlags
-private typealias FlagsSerializer = InteractionCommandCallbackDataFlagsSerializer
 
-@Serializable(with = FlagsSerializer::class)
+@Serializable(with = InteractionCommandCallbackDataFlagsSerializer::class)
 public data class InteractionCommandCallbackDataFlags(val value: Int) {
     public operator fun contains(flag: Flag): Boolean = flag in value
 

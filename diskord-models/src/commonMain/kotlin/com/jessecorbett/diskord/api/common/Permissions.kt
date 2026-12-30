@@ -206,12 +206,6 @@ public enum class Permission(internal val mask: Long) {
     MANAGE_WEBHOOKS(0x20000000),
 
     /**
-     * Allows management and editing of emojis.
-     */
-    @Deprecated("Use MANAGE_EMOJIS_AND_STICKERS instead.", ReplaceWith("MANAGE_EMOJIS_AND_STICKERS"))
-    MANAGE_EMOJIS(0x40000000),
-
-    /**
      * Allows management and editing of emojis and stickers.
      */
     MANAGE_EMOJIS_AND_STICKERS(1L shl 30),

@@ -31,8 +31,6 @@ public data class GuildScheduledEvent(
 @Serializable(with = GuildScheduledEventPrivacyLevelSerializer::class)
 public enum class GuildScheduledEventPrivacyLevel(public override val code: Int) : CodeEnum {
     UNKNOWN(-1),
-    @Deprecated("Deprecated by Discord. Use GUILD_ONLY.")
-    PUBLIC(1),
     GUILD_ONLY(2)
 }
 

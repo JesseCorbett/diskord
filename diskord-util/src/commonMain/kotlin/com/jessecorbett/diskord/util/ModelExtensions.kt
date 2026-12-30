@@ -10,8 +10,6 @@ import com.jessecorbett.diskord.api.guild.PatchGuildMemberNickname
 import com.jessecorbett.diskord.api.interaction.InteractionClient
 import com.jessecorbett.diskord.api.interaction.callback.ChannelMessageWithSource
 import com.jessecorbett.diskord.api.interaction.callback.InteractionCommandCallbackDataFlags
-import com.jessecorbett.diskord.api.interaction.callback.InteractionResponse
-import kotlinx.serialization.encodeToString
 
 /*
  * Primitive extensions
@@ -517,6 +515,5 @@ public suspend fun InteractionClient.messageResponse(interactionId: String, mess
             flags = if (ephemeral) InteractionCommandCallbackDataFlags.EPHEMERAL else InteractionCommandCallbackDataFlags.NONE
         )
     )
-    println(defaultJson.encodeToString<InteractionResponse>(data))
     createInteractionResponse(interactionId, data)
 }

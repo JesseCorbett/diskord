@@ -38,8 +38,6 @@ public data class Attachment(
 public enum class AttachmentFlag(public val mask: Int) {
     IS_CLIP(1 shl 0),
     IS_THUMBNAIL(1 shl 1),
-    @Deprecated("Deprecated by Discord.")
-    IS_REMIX(1 shl 2),
     IS_SPOILER(1 shl 3),
     CONTAINS_EXPLICIT_CONTENT(1 shl 4),
     IS_ANIMATED(1 shl 5),

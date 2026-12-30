@@ -1,6 +1,6 @@
 package com.jessecorbett.diskord.util
 
-import com.jessecorbett.diskord.api.channel.FileData
+import com.jessecorbett.diskord.api.common.FileData
 import kotlinx.io.Buffer
 import java.io.File
 import java.io.FileInputStream

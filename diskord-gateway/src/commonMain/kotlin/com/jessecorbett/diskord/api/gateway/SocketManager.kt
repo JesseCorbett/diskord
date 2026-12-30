@@ -148,6 +148,7 @@ internal class SocketManager(
                         for (frame in incoming) {
                             logger.trace { "Incoming Message:\nInfo:\n\tframe = $frame\nData:\n${frame.data.toHexDump(rowPrefix = "\t")}" }
 
+                            @Suppress("REDUNDANT_ELSE_IN_WHEN")
                             when (frame) {
                                 is Frame.Text -> emitMessage(defaultJson.decodeFromString(GatewayMessage.serializer(), frame.readText()))
                                 is Frame.Binary -> {

@@ -4,6 +4,7 @@ import com.jessecorbett.diskord.api.common.Channel
 import com.jessecorbett.diskord.api.common.ChannelType
 import com.jessecorbett.diskord.api.common.DM
 import com.jessecorbett.diskord.api.common.Emoji
+import com.jessecorbett.diskord.api.common.FileData
 import com.jessecorbett.diskord.api.common.FollowChannel
 import com.jessecorbett.diskord.api.common.FollowedChannel
 import com.jessecorbett.diskord.api.common.GuildCategory
@@ -841,15 +842,6 @@ public class ChannelClient(public val channelId: String, client: RestClient) : R
     }
 
     /**
-     * Get the pinned messages from this channel.
-     *
-     * @return The pinned messages.
-     * @throws com.jessecorbett.diskord.api.exceptions.DiscordException
-     */
-    @Deprecated("Deprecated by Discord. Use getChannelPins() instead.", ReplaceWith("getChannelPins()"))
-    public suspend fun getPinnedMessages(): List<Message> = GET("/channels/$channelId/pins").body()
-
-    /**
      * Get paginated pins in this channel.
      *
      * @param before Get messages pinned before this ISO8601 timestamp.
@@ -1097,18 +1089,6 @@ public class ChannelClient(public val channelId: String, client: RestClient) : R
     }
 
     /**
-     * Get a list of active threads and associated members for the current channel.
-     *
-     * Only usable for [GuildTextChannel] or [GuildNewsChannel].
-     *
-     * Requires [Permission.READ_MESSAGE_HISTORY] permissions.
-     *
-     * @throws com.jessecorbett.diskord.api.exceptions.DiscordException
-     */
-    @Deprecated("Use GuildClient.getActiveThreads() instead as channel-level active threads is deprecated in Discord API v10")
-    public suspend fun getActiveThreads(): ActiveThreads = GET("/channels/$channelId/threads/active").body()
-
-    /**
      * Get a list of public archived threads and associated members for the current channel.
      *
      * Only usable for [GuildTextChannel] or [GuildNewsChannel].
@@ -1229,19 +1209,6 @@ public class ChannelClient(public val channelId: String, client: RestClient) : R
         if (limit != null) params += "limit=$limit"
         val query = if (params.isNotEmpty()) "?" + params.joinToString("&") else ""
         return GET("/channels/$channelId/polls/$messageId/answers/$answerId", query).body()
-    }
-
-    /**
-     * Delete the current user's vote on a poll answer.
-     *
-     * @param messageId ID of the message containing the poll.
-     * @param answerId ID of the answer.
-     *
-     * @throws com.jessecorbett.diskord.api.exceptions.DiscordException
-     */
-    @Deprecated("This endpoint is unsupported for bot applications by Discord")
-    public suspend fun deleteVote(messageId: String, answerId: Int) {
-        DELETE("/channels/$channelId/polls/$messageId/answers/$answerId").body<Unit>()
     }
 
     /**

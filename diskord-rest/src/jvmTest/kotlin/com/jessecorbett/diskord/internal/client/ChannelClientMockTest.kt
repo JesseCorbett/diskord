@@ -3,7 +3,7 @@ package com.jessecorbett.diskord.internal.client
 import com.jessecorbett.diskord.api.DiscordUserType
 import com.jessecorbett.diskord.api.channel.ChannelClient
 import com.jessecorbett.diskord.api.channel.CreateMessage
-import com.jessecorbett.diskord.api.channel.FileData
+import com.jessecorbett.diskord.api.common.FileData
 import com.jessecorbett.diskord.api.channel.MessageEdit
 import com.jessecorbett.diskord.api.channel.PatchChannel
 import com.jessecorbett.diskord.api.common.GuildTextChannel

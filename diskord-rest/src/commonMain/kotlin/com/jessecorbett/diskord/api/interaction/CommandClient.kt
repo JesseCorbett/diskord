@@ -4,7 +4,6 @@ import com.jessecorbett.diskord.api.interaction.command.Command
 import com.jessecorbett.diskord.api.interaction.command.CommandPermissions
 import com.jessecorbett.diskord.api.interaction.command.EditCommandPermissionsRequest
 import com.jessecorbett.diskord.api.interaction.command.GuildCommandPermissions
-import com.jessecorbett.diskord.api.interaction.command.PartialGuildCommandPermissions
 import com.jessecorbett.diskord.internal.client.RestClient
 import com.jessecorbett.diskord.util.DiskordInternals
 import io.ktor.client.call.*
@@ -228,20 +227,5 @@ public class CommandClient(public val applicationId: String, client: RestClient)
         return PUT("/applications/$applicationId/guilds/$guildId/commands", "/$commandId/permissions", omitNulls = true) {
             setBody(EditCommandPermissionsRequest(permissions))
         }.body()
-    }
-
-    /**
-     * Batch edit application command permissions.
-     *
-     * Disabled by Discord with Permissions v2. Use [updateGuildCommandPermissions] instead.
-     */
-    @Deprecated("This endpoint has been disabled by Discord (Permissions v2). Use updateGuildCommandPermissions instead.")
-    public suspend fun bulkUpdateGuildCommandPermissions(
-        guildId: String,
-        permissions: List<PartialGuildCommandPermissions>
-    ) {
-        PUT("/applications/$applicationId/guilds/$guildId/commands/permissions", omitNulls = true) {
-            setBody(permissions)
-        }.body<Unit>()
     }
 }

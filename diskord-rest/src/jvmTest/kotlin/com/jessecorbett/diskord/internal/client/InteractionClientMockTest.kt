@@ -1,7 +1,7 @@
 package com.jessecorbett.diskord.internal.client
 
 import com.jessecorbett.diskord.api.DiscordUserType
-import com.jessecorbett.diskord.api.channel.FileData
+import com.jessecorbett.diskord.api.common.FileData
 import com.jessecorbett.diskord.api.common.TextDisplay
 import com.jessecorbett.diskord.api.interaction.InteractionClient
 import com.jessecorbett.diskord.api.interaction.callback.ChannelMessageWithSource

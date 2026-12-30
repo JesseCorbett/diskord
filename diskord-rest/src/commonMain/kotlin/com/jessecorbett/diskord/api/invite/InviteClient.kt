@@ -1,6 +1,6 @@
 package com.jessecorbett.diskord.api.invite
 
-import com.jessecorbett.diskord.api.channel.FileData
+import com.jessecorbett.diskord.api.common.FileData
 import com.jessecorbett.diskord.api.common.Invite
 import com.jessecorbett.diskord.internal.client.RestClient
 import com.jessecorbett.diskord.util.DiskordInternals

@@ -1,6 +1,6 @@
 package com.jessecorbett.diskord.api.guild
 
-import com.jessecorbett.diskord.api.channel.FileData
+import com.jessecorbett.diskord.api.common.FileData
 
 public data class CreateSticker(
     val name: String,

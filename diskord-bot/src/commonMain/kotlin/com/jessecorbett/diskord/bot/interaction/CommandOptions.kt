@@ -52,8 +52,8 @@ public class OptionInvocationData(
 /**
  * A typed option reference declared inside a slash command or subcommand builder.
  *
- * Inside a command `handle { ... }` or `autocomplete { ... }` block, read its value via `getValue(this)` or
- * delegate syntax (`val text by string("text", "...")` -> `text.value` / `ctx[text]` / direct property access).
+ * Inside a command `handle { ... }` or `autocomplete { ... }` block, read its value via `option()` or
+ * `this[option]` after declaring it with delegate syntax (`val text by string("text", "...")`).
  */
 public class CommandOptionRef<T> internal constructor(
     public val name: String,

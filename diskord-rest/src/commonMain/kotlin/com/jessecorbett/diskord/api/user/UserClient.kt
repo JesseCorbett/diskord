@@ -6,7 +6,6 @@ import com.jessecorbett.diskord.api.common.GuildMember
 import com.jessecorbett.diskord.api.common.User
 import com.jessecorbett.diskord.api.common.UserConnection
 import com.jessecorbett.diskord.api.global.CreateDM
-import com.jessecorbett.diskord.api.global.CreateGroupDM
 import com.jessecorbett.diskord.api.global.ModifyUser
 import com.jessecorbett.diskord.api.global.PartialGuild
 import com.jessecorbett.diskord.internal.client.RestClient
@@ -107,16 +106,6 @@ public class UserClient(public val userId: String = "@me", client: RestClient) :
      */
     public suspend fun createDM(recipientId: String): Channel =
         POST("/users/@me/channels") { setBody(CreateDM(recipientId)) }.body()
-
-    /**
-     * Create a group DM channel with multiple users.
-     *
-     * @param request The group DM creation parameters.
-     * @return The created [Channel].
-     */
-    @Deprecated("Intended for the deprecated GameBridge SDK.")
-    public suspend fun createGroupDM(request: CreateGroupDM): Channel =
-        POST("/users/@me/channels") { setBody(request) }.body()
 
     /**
      * Get the current user's connections.

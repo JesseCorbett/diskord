@@ -6,7 +6,6 @@ import com.jessecorbett.diskord.api.common.MessageReference
 import com.jessecorbett.diskord.api.common.PollMedia
 import com.jessecorbett.diskord.api.common.SharedClientTheme
 import com.jessecorbett.diskord.api.common.User
-import kotlinx.io.Source
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -32,11 +31,7 @@ public data class CreateMessage(
     @SerialName("content") val content: String = "",
     @SerialName("nonce") val nonce: String? = null,
     @SerialName("tts") val tts: Boolean = false,
-    @Deprecated("Use ChannelClient.createMessage(message, attachment) multipart overload instead.")
-    @SerialName("file") val fileContent: List<Byte>? = null,
     @SerialName("embeds") val embeds: List<Embed> = emptyList(),
-    @Deprecated("Handled automatically by multipart upload overloads.")
-    @SerialName("payload_json") val fileUploadEmbed: String? = null,
     @SerialName("allowed_mentions") val allowedMentions: AllowedMentions = AllowedMentions.ALL,
     @SerialName("message_reference") val messageReference: MessageReference? = null,
     @SerialName("components") val messageComponents: List<MessageComponent>? = null,
@@ -190,13 +185,6 @@ public data class EmbedField(
     @SerialName("name") val name: String,
     @SerialName("value") val value: String,
     @SerialName("inline") val inline: Boolean = false
-)
-
-// TODO: This should be moved to the common package on the next breaking pass.
-public data class FileData(
-    val packet: Source,
-    val filename: String,
-    val contentType: String? = null
 )
 
 @Serializable

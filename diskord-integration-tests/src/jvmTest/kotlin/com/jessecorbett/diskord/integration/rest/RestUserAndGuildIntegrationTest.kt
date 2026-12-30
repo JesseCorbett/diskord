@@ -34,6 +34,9 @@ class RestUserAndGuildIntegrationTest {
         val fetchedUser = IntegrationTestConfig.userClient.getUser(currentUser.id)
         assertEquals(currentUser.id, fetchedUser.id)
         assertEquals(currentUser.username, fetchedUser.username)
+
+        val currentApp = IntegrationTestConfig.applicationClient.getCurrentApplication()
+        assertTrue(currentApp.id.isNotBlank(), "Application ID should not be blank")
     }
 
     @Test

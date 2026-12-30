@@ -15,6 +15,7 @@ import com.jessecorbett.diskord.util.defaultJson
 import com.jessecorbett.diskord.util.omitNullsJson
 import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.coroutines.*
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -73,7 +74,16 @@ public class GatewaySession internal constructor(
 
     private val heartbeatScope: CoroutineScope = CoroutineScope(SupervisorJob() + heartbeatDispatcher)
     private val dispatchScope: CoroutineScope = CoroutineScope(SupervisorJob() + dispatchDispatcher)
+    private val dispatchQueue: Channel<GatewayDispatchEvent> = Channel(Channel.UNLIMITED)
     private val socketManager: GatewaySocket = socketFactory(::receiveGatewayMessage, ::handleDisconnect)
+
+    init {
+        dispatchScope.launch {
+            for (event in dispatchQueue) {
+                eventSink.emit(event)
+            }
+        }
+    }
 
     @Volatile
     private var sessionId: String? = null
@@ -100,6 +110,7 @@ public class GatewaySession internal constructor(
         heartbeatJob?.cancel()
         heartbeatJob = null
         socketManager.close()
+        dispatchQueue.close()
         heartbeatScope.cancel()
         dispatchScope.cancel()
     }
@@ -136,22 +147,6 @@ public class GatewaySession internal constructor(
                 json
             )
         )
-    }
-
-    /**
-     * Sets the user status in Discord.
-     */
-    @Deprecated(
-        message = "Use setStatus with Long? idleTime (Unix epoch milliseconds).",
-        replaceWith = ReplaceWith("setStatus(status, isAfk, idleTime?.toLong(), activity)")
-    )
-    public suspend fun setStatus(
-        status: UserStatus,
-        isAfk: Boolean = false,
-        idleTime: Int?,
-        activity: UserStatusActivity? = null
-    ) {
-        setStatus(status, isAfk, idleTime?.toLong(), activity)
     }
 
     /**
@@ -282,9 +277,7 @@ public class GatewaySession internal constructor(
 
         if (discordEvent == DiscordEvent.RESUMED) {
             val payload = gatewayMessage.dataPayload ?: JsonObject(emptyMap())
-            dispatchScope.launch {
-                eventSink.emit(GatewayDispatchEvent(discordEvent, payload, shardNumber))
-            }
+            dispatchQueue.trySend(GatewayDispatchEvent(discordEvent, payload, shardNumber))
             return
         }
 
@@ -301,9 +294,7 @@ public class GatewaySession internal constructor(
             }
         }
 
-        // Dispatch asynchronously so slow subscribers never starve incoming frames / HEARTBEAT_ACK
-        dispatchScope.launch {
-            eventSink.emit(GatewayDispatchEvent(discordEvent, dataPayload, shardNumber))
-        }
+        // Enqueue in FIFO order so slow subscribers never starve incoming frames / HEARTBEAT_ACK
+        dispatchQueue.trySend(GatewayDispatchEvent(discordEvent, dataPayload, shardNumber))
     }
 }

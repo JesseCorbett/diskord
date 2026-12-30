@@ -1,5 +1,41 @@
 # Changelog
 
+## [6.0.0] - Unreleased
+
+### !! Breaking Changes !!
+This is a major architectural release with new modular artifacts, a rewritten `diskord-bot` DSL, a `SharedFlow`-based gateway event pipeline, and removal of all legacy/deprecated APIs.
+
+### Added
+- Split library into focused multiplatform artifacts: `diskord-models`, `diskord-rest`, `diskord-gateway`, `diskord-util`, and `diskord-bot`
+- Native multiplatform targets for macOS (`macosArm64`) and Windows (`mingwX64`) alongside JVM and JS (Node.js)
+- Rewritten `diskord-bot` DSL with `bot()` / `buildBot()`, lazily-deserialized `SharedFlow` event streams (`BotEvents`) with automatic `GatewayIntent` inference, and typed interactions/options/autocomplete/components/modals DSL (`InteractionRouter`)
+- `InteractionRegistrar` and multi-scope command synchronization DSL in `diskord-util`
+- Expanded Discord API v10 coverage across models, REST clients, and gateway events (Components V2, soundboard, lobbies, subscriptions & entitlements, polls, auto-moderation, application emojis & identities, voice channel status & effects, and more)
+- `AutoGateway` shard staggering respecting `session_start_limit.max_concurrency`
+
+### Changed
+- Replaced `EventDispatcher` in `diskord-gateway` with a single FIFO-ordered `SharedFlow<GatewayDispatchEvent>` on `GatewaySession` and `AutoGateway`
+- Upgraded toolchain and dependencies: Kotlin 2.5.0, Gradle 9.9.4, Java 25 LTS (minimum JVM target), Ktor 3.6.3, Dokka 2.3.1, kotlinx.coroutines 1.11.0, kotlinx.serialization 1.13.0, kotlinx.datetime 0.9.1, kotlinx.io 0.9.3, kotlin-logging 8.0.7, and SLF4J 2.0.20
+- Moved `FileData` from `com.jessecorbett.diskord.api.channel` to `com.jessecorbett.diskord.api.common`
+- `RoleAllowChange` and `RoleDenyChange` audit log entries now use `Permissions?` instead of `String?`
+- Removed `slf4j-simple` from `diskord-rest`, `diskord-gateway`, and `diskord-util` so only `diskord-bot` bundles a default SLF4J logger
+
+### Removed
+- Removed all previously deprecated and Discord API v10-removed models, fields, enum values, and client methods (including `WebhookSubmission`, legacy `CreateGuild`/`CreateGroupDM`/`deleteGuild`/`getDMs`, `getPinnedMessages`, `GatewayIntent.GUILD_BANS`/`GUILD_EMOJIS`, `Permission.MANAGE_EMOJIS`, `PremiumRequired`, and legacy `setStatus(..., Int?)` / `toFileData` overloads)
+
+### Fixed
+- Guild-scoped command comparison in `InteractionRegistrar` now ignores global-only fields (`dm_permission`, `integration_types`, `contexts`) so guild commands with `allowedInDms = false` do not re-register on every startup
+- Fixed `computePermissions` in `diskord-util` to combine `@everyone` and member role permissions and apply channel overwrites in Discord's layered precedence order
+- Removed stray debug `println` in `InteractionClient.messageResponse`
+
+## [5.5.1] - 2025-04-12
+
+### Changed
+- Updated Kotlin to 2.1.20 and Dokka to 2.0.0
+- Updated Ktor to 3.1.2
+- Updated kotlinx.coroutines to 1.10.2 and kotlinx.serialization to 1.8.1
+- Updated kotlin-logging to 7.0.6 and SLF4J to 2.0.17
+
 ## [5.5.0] - 2024-07-31
 
 ### Added

@@ -77,20 +77,20 @@ public fun Command.matches(declared: CreateCommand): Boolean {
     // Permissions
     if (defaultMemberPermissions != declared.defaultPermission) return false
 
-    // DM availability
-    if (availableInDMs != declared.allowedInDms) return false
-
     // NSFW flag
     if (nsfw != declared.nsfw) return false
 
-    // Integration Types (if explicitly declared)
-    if (declared.integrationTypes != null && integrationTypes != declared.integrationTypes) {
-        return false
-    }
+    // Global-only fields: Discord ignores dm_permission, integration_types, and contexts on guild commands
+    if (guildId == null) {
+        if (availableInDMs != declared.allowedInDms) return false
 
-    // Contexts (if explicitly declared)
-    if (declared.contexts != null && contexts != declared.contexts) {
-        return false
+        if (declared.integrationTypes != null && integrationTypes != declared.integrationTypes) {
+            return false
+        }
+
+        if (declared.contexts != null && contexts != declared.contexts) {
+            return false
+        }
     }
 
     return true

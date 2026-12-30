@@ -1,11 +1,15 @@
 package com.jessecorbett.diskord.integration
 
+import com.jessecorbett.diskord.api.application.ApplicationClient
 import com.jessecorbett.diskord.api.channel.ChannelClient
 import com.jessecorbett.diskord.api.global.GlobalClient
 import com.jessecorbett.diskord.api.guild.GuildClient
 import com.jessecorbett.diskord.api.interaction.CommandClient
 import com.jessecorbett.diskord.api.user.UserClient
 import com.jessecorbett.diskord.api.webhook.WebhookClient
+import com.jessecorbett.diskord.bot.BotBuilder
+import com.jessecorbett.diskord.bot.DiskordBot
+import com.jessecorbett.diskord.bot.buildBot
 import com.jessecorbett.diskord.internal.client.RestClient
 import org.junit.jupiter.api.Assumptions
 
@@ -29,28 +33,45 @@ object IntegrationTestConfig {
         )
     }
 
-    val restClient: RestClient by lazy {
-        RestClient.default(token!!)
+    /**
+     * Shared unstarted [DiskordBot] instance for REST-only integration tests, exercising
+     * `diskord-bot`'s client factories and underlying `diskord-rest` / `diskord-models` stack.
+     */
+    val restBot: DiskordBot by lazy {
+        buildBot(token!!) {}
     }
 
+    val restClient: RestClient
+        get() = restBot.rest
+
     val globalClient: GlobalClient
-        get() = GlobalClient(restClient)
+        get() = GlobalClient(restBot.rest)
 
     val userClient: UserClient
-        get() = UserClient("@me", restClient)
+        get() = restBot.user()
+
+    val applicationClient: ApplicationClient
+        get() = restBot.application("@me")
 
     val guildClient: GuildClient
-        get() = GuildClient(guildId, restClient)
+        get() = restBot.guild(guildId)
 
     val channelClient: ChannelClient
-        get() = ChannelClient(channelId, restClient)
+        get() = restBot.channel(channelId)
 
     suspend fun getCommandClient(): CommandClient {
-        val botUser = userClient.getCurrentUser()
-        return CommandClient(botUser.id, restClient)
+        val app = applicationClient.getCurrentApplication()
+        return restBot.commands(app.id)
     }
 
     fun getWebhookClient(webhookId: String): WebhookClient {
-        return WebhookClient(webhookId, restClient)
+        return restBot.webhook(webhookId)
+    }
+
+    /**
+     * Builds a dedicated [DiskordBot] configured for live gateway / interaction integration tests.
+     */
+    fun buildTestBot(configure: BotBuilder.() -> Unit): DiskordBot {
+        return buildBot(token!!, configure)
     }
 }

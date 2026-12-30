@@ -206,7 +206,7 @@ class BotCorePrototypeTest {
                     handle {
                         val repeated = List((times() ?: 1L).toInt()) { text() }.joinToString(" ")
                         respond {
-                            content = "Echo: $repeated"
+                            text("Echo: $repeated")
                             actionRow {
                                 button(customId = "open_modal:1", label = "Reply", style = ButtonStyle.Primary)
                             }
@@ -304,7 +304,12 @@ class BotCorePrototypeTest {
             )
         )
         val cmdResponse = defaultJson.parseToJsonElement(withTimeout(5.seconds) { captured.receive() }.second).jsonObject
-        assertEquals("Echo: hi hi", cmdResponse["data"]!!.jsonObject["content"]!!.jsonPrimitive.content)
+        val cmdData = cmdResponse["data"]!!.jsonObject
+        assertEquals(1 shl 15, cmdData["flags"]!!.jsonPrimitive.content.toInt())
+        assertEquals(
+            "Echo: hi hi",
+            cmdData["components"]!!.jsonArray[0].jsonObject["content"]!!.jsonPrimitive.content
+        )
 
         // 3. Button click -> opens modal with one-shot onSubmit handler
         rootEvents.emit(
@@ -361,7 +366,12 @@ class BotCorePrototypeTest {
         )
         assertEquals("Ship it!", withTimeout(5.seconds) { modalSubmitted.await() })
         val modalReply = defaultJson.parseToJsonElement(withTimeout(5.seconds) { captured.receive() }.second).jsonObject
-        assertEquals("Saved!", modalReply["data"]!!.jsonObject["content"]!!.jsonPrimitive.content)
+        val modalReplyData = modalReply["data"]!!.jsonObject
+        assertEquals((1 shl 15) or (1 shl 6), modalReplyData["flags"]!!.jsonPrimitive.content.toInt())
+        assertEquals(
+            "Saved!",
+            modalReplyData["components"]!!.jsonArray[0].jsonObject["content"]!!.jsonPrimitive.content
+        )
 
         bot.stop()
     }

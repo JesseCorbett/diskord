@@ -1,7 +1,7 @@
 package com.jessecorbett.diskord.internal.client
 
 import com.jessecorbett.diskord.api.DiscordUserType
-import com.jessecorbett.diskord.api.channel.FileData
+import com.jessecorbett.diskord.api.common.FileData
 import com.jessecorbett.diskord.api.common.WebhookType
 import com.jessecorbett.diskord.api.webhook.CreateWebhookMessage
 import com.jessecorbett.diskord.api.webhook.PatchWebhook

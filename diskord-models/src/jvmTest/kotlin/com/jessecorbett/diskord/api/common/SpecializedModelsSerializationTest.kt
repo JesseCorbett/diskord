@@ -227,8 +227,6 @@ class SpecializedModelsSerializationTest {
         """.trimIndent()
         val region = defaultJson.decodeFromString(VoiceRegion.serializer(), regionJson)
         assertEquals("us-east", region.id)
-        @Suppress("DEPRECATION")
-        assertFalse(region.vipOnly)
 
         val stateJson = """
             {

@@ -1,5 +1,7 @@
 package com.jessecorbett.diskord.bot.interaction
 
+import com.jessecorbett.diskord.api.common.Attachment
+import com.jessecorbett.diskord.api.common.Color
 import com.jessecorbett.diskord.api.common.GuildMember
 import com.jessecorbett.diskord.api.common.Message
 import com.jessecorbett.diskord.api.common.PartialChannel
@@ -21,9 +23,13 @@ import com.jessecorbett.diskord.api.interaction.callback.InteractionCommandCallb
 import com.jessecorbett.diskord.api.interaction.callback.InteractionCommandCallbackDataFlags
 import com.jessecorbett.diskord.api.interaction.callback.UpdateMessage
 import com.jessecorbett.diskord.api.interaction.command.CommandOption
+import com.jessecorbett.diskord.bot.RestClients
 import com.jessecorbett.diskord.bot.message.MessageBuilder
+import com.jessecorbett.diskord.bot.message.ModalBooleanKey
 import com.jessecorbett.diskord.bot.message.ModalBuilder
+import com.jessecorbett.diskord.bot.message.ModalColorKey
 import com.jessecorbett.diskord.bot.message.ModalFieldKey
+import com.jessecorbett.diskord.bot.message.ModalValuesKey
 import com.jessecorbett.diskord.internal.client.RestClient
 import kotlinx.serialization.json.JsonPrimitive
 import kotlin.concurrent.Volatile
@@ -33,9 +39,9 @@ import kotlin.concurrent.Volatile
  */
 public abstract class InteractionResponder(
     public val interaction: Interaction,
-    public val rest: RestClient,
-    private val registerOneShotModal: ((customId: String, handler: suspend ModalSubmitContext.() -> Unit) -> Unit)? = null
-) {
+    public override val rest: RestClient,
+    private val registerOneShotModal: (suspend (customId: String, handler: suspend ModalSubmitContext.() -> Unit) -> Unit)? = null
+) : RestClients {
     public val interactionClient: InteractionClient = InteractionClient(
         applicationId = interaction.applicationId,
         interactionToken = interaction.token,
@@ -50,21 +56,29 @@ public abstract class InteractionResponder(
 
     public suspend fun respond(content: String, ephemeral: Boolean = false) {
         respond {
-            this.content = content
+            text(content)
             if (ephemeral) ephemeral()
         }
     }
 
     public suspend fun respond(block: MessageBuilder.() -> Unit) {
         val builder = MessageBuilder().apply(block)
+        val files = builder.attachments
         if (!acknowledged) {
             acknowledged = true
-            interactionClient.createInteractionResponse(
-                interaction.id,
-                ChannelMessageWithSource(builder.toCallbackData())
-            )
+            val response = ChannelMessageWithSource(builder.toCallbackData())
+            if (files.isEmpty()) {
+                interactionClient.createInteractionResponse(interaction.id, response)
+            } else {
+                interactionClient.createInteractionResponse(interaction.id, response, files)
+            }
         } else {
-            interactionClient.createFollowupMessage(builder.toFollowUpMessage())
+            val followUpPayload = builder.toFollowUpMessage()
+            if (files.isEmpty()) {
+                interactionClient.createFollowupMessage(followUpPayload)
+            } else {
+                interactionClient.createFollowupMessage(followUpPayload, files)
+            }
         }
     }
 
@@ -83,12 +97,18 @@ public abstract class InteractionResponder(
     }
 
     public suspend fun editOriginal(content: String): Message = editOriginal {
-        this.content = content
+        text(content)
     }
 
     public suspend fun editOriginal(block: MessageBuilder.() -> Unit): Message {
         val builder = MessageBuilder().apply(block)
-        return interactionClient.updateOriginalInteractionResponse(builder.toPatchWebhookMessage())
+        val patch = builder.toPatchWebhookMessage()
+        val files = builder.attachments
+        return if (files.isEmpty()) {
+            interactionClient.updateOriginalInteractionResponse(patch)
+        } else {
+            interactionClient.updateOriginalInteractionResponse(patch, files)
+        }
     }
 
     public suspend fun deleteOriginal() {
@@ -96,13 +116,19 @@ public abstract class InteractionResponder(
     }
 
     public suspend fun followUp(content: String, ephemeral: Boolean = false): Message = followUp {
-        this.content = content
+        text(content)
         if (ephemeral) ephemeral()
     }
 
     public suspend fun followUp(block: MessageBuilder.() -> Unit): Message {
         val builder = MessageBuilder().apply(block)
-        return interactionClient.createFollowupMessage(builder.toFollowUpMessage())
+        val payload = builder.toFollowUpMessage()
+        val files = builder.attachments
+        return if (files.isEmpty()) {
+            interactionClient.createFollowupMessage(payload)
+        } else {
+            interactionClient.createFollowupMessage(payload, files)
+        }
     }
 
     /**
@@ -128,12 +154,16 @@ public abstract class InteractionResponder(
     }
 
     protected suspend fun sendUpdateMessage(block: MessageBuilder.() -> Unit) {
+        check(!acknowledged) { "Interaction ${interaction.id} has already been acknowledged" }
         val builder = MessageBuilder().apply(block)
+        val files = builder.attachments
         acknowledged = true
-        interactionClient.createInteractionResponse(
-            interaction.id,
-            UpdateMessage(builder.toUpdateData())
-        )
+        val update = UpdateMessage(builder.toUpdateData())
+        if (files.isEmpty()) {
+            interactionClient.createInteractionResponse(interaction.id, update)
+        } else {
+            interactionClient.createInteractionResponse(interaction.id, update, files)
+        }
     }
 
     protected suspend fun sendDeferUpdate() {
@@ -150,7 +180,7 @@ public class SlashCommandContext(
     public val command: ApplicationCommand,
     public override val optionData: OptionInvocationData,
     rest: RestClient,
-    registerOneShotModal: (String, suspend ModalSubmitContext.() -> Unit) -> Unit
+    registerOneShotModal: suspend (String, suspend ModalSubmitContext.() -> Unit) -> Unit
 ) : InteractionResponder(command, rest, registerOneShotModal), OptionAwareContext {
     public val guildId: String? get() = command.guildId
     public val channelId: String? get() = command.channelId
@@ -166,7 +196,7 @@ public class UserCommandContext(
     public val targetUser: User,
     public val targetMember: PartialMember?,
     rest: RestClient,
-    registerOneShotModal: (String, suspend ModalSubmitContext.() -> Unit) -> Unit
+    registerOneShotModal: suspend (String, suspend ModalSubmitContext.() -> Unit) -> Unit
 ) : InteractionResponder(command, rest, registerOneShotModal) {
     public val guildId: String? get() = command.guildId
     public val channelId: String? get() = command.channelId
@@ -181,7 +211,7 @@ public class MessageCommandContext(
     public val command: ApplicationCommand,
     public val targetMessage: Message,
     rest: RestClient,
-    registerOneShotModal: (String, suspend ModalSubmitContext.() -> Unit) -> Unit
+    registerOneShotModal: suspend (String, suspend ModalSubmitContext.() -> Unit) -> Unit
 ) : InteractionResponder(command, rest, registerOneShotModal) {
     public val guildId: String? get() = command.guildId
     public val channelId: String? get() = command.channelId
@@ -195,7 +225,7 @@ public class MessageCommandContext(
 public class ComponentContext(
     public val component: MessageComponent,
     rest: RestClient,
-    registerOneShotModal: (String, suspend ModalSubmitContext.() -> Unit) -> Unit
+    registerOneShotModal: suspend (String, suspend ModalSubmitContext.() -> Unit) -> Unit
 ) : InteractionResponder(component, rest, registerOneShotModal) {
     public val customId: String get() = component.data.customId
     public val componentType: Int get() = component.data.type
@@ -218,7 +248,7 @@ public class ComponentContext(
         get() = selectedValues.mapNotNull { id -> component.data.resolved?.channels?.get(id) }
 
     public suspend fun updateMessage(content: String) {
-        updateMessage { this.content = content }
+        updateMessage { text(content) }
     }
 
     public suspend fun updateMessage(block: MessageBuilder.() -> Unit) {
@@ -236,7 +266,7 @@ public class ComponentContext(
 public class ModalSubmitContext(
     public val modal: ModalSubmit,
     rest: RestClient,
-    registerOneShotModal: (String, suspend ModalSubmitContext.() -> Unit) -> Unit
+    registerOneShotModal: suspend (String, suspend ModalSubmitContext.() -> Unit) -> Unit
 ) : InteractionResponder(modal, rest, registerOneShotModal) {
     public val customId: String get() = modal.data.modalCustomId
     public val guildId: String? get() = modal.guildId
@@ -245,25 +275,77 @@ public class ModalSubmitContext(
     public val user: User? get() = modal.user ?: modal.member?.user
     public val message: Message? get() = modal.message
 
-    private val textValuesById: Map<String, String> by lazy {
-        buildMap {
-            fun collect(components: List<ModalSubmit.ModalSubmitComponent>) {
-                for (comp in components) {
-                    when (comp) {
-                        is ModalSubmit.ActionRowResponse -> collect(comp.components)
-                        is ModalSubmit.LabelResponse -> collect(listOf(comp.component))
-                        is ModalSubmit.TextInputResponse -> put(comp.customId, comp.value)
-                        else -> {}
-                    }
+    private data class ModalParsedResponses(
+        val textValues: Map<String, String>,
+        val multiValues: Map<String, List<String>>,
+        val booleanValues: Map<String, Boolean>,
+        val colorValues: Map<String, Color?>
+    )
+
+    private val parsedResponses: ModalParsedResponses by lazy {
+        val textMap = mutableMapOf<String, String>()
+        val multiMap = mutableMapOf<String, List<String>>()
+        val boolMap = mutableMapOf<String, Boolean>()
+        val colorMap = mutableMapOf<String, Color?>()
+
+        fun collect(components: List<ModalSubmit.ModalSubmitComponent>) {
+            for (comp in components) {
+                when (comp) {
+                    is ModalSubmit.ActionRowResponse -> collect(comp.components)
+                    is ModalSubmit.LabelResponse -> collect(listOf(comp.component))
+                    is ModalSubmit.TextInputResponse -> textMap[comp.customId] = comp.value
+                    is ModalSubmit.RadioGroupResponse -> comp.value?.let { textMap[comp.customId] = it }
+                    is ModalSubmit.StringSelectResponse -> multiMap[comp.customId] = comp.values
+                    is ModalSubmit.UserSelectResponse -> multiMap[comp.customId] = comp.values
+                    is ModalSubmit.RoleSelectResponse -> multiMap[comp.customId] = comp.values
+                    is ModalSubmit.MentionableSelectResponse -> multiMap[comp.customId] = comp.values
+                    is ModalSubmit.ChannelSelectResponse -> multiMap[comp.customId] = comp.values
+                    is ModalSubmit.FileUploadResponse -> multiMap[comp.customId] = comp.values
+                    is ModalSubmit.CheckboxGroupResponse -> multiMap[comp.customId] = comp.values
+                    is ModalSubmit.CheckboxResponse -> boolMap[comp.customId] = comp.value
+                    is ModalSubmit.ColorPickerResponse -> colorMap[comp.customId] = comp.value
+                    is ModalSubmit.TextDisplayResponse,
+                    is ModalSubmit.UnknownModalComponentResponse -> {}
                 }
             }
-            collect(modal.data.componentResponses)
         }
+        collect(modal.data.componentResponses)
+        ModalParsedResponses(textMap, multiMap, boolMap, colorMap)
     }
 
-    public fun textValue(customId: String): String? = textValuesById[customId]
+    public fun textValue(customId: String): String? = parsedResponses.textValues[customId]
 
-    public operator fun get(key: ModalFieldKey): String? = textValuesById[key.customId]
+    public fun selectedValues(customId: String): List<String> = parsedResponses.multiValues[customId].orEmpty()
+
+    public fun checkboxValue(customId: String): Boolean? = parsedResponses.booleanValues[customId]
+
+    public fun colorValue(customId: String): Color? = parsedResponses.colorValues[customId]
+
+    public fun resolvedUsers(customId: String): List<ResolvedUser> =
+        selectedValues(customId).mapNotNull { id ->
+            modal.data.resolved?.users?.get(id)?.let { ResolvedUser(it, modal.data.resolved?.members?.get(id)) }
+        }
+
+    public fun resolvedRoles(customId: String): List<Role> =
+        selectedValues(customId).mapNotNull { id -> modal.data.resolved?.roles?.get(id) }
+
+    public fun resolvedChannels(customId: String): List<PartialChannel> =
+        selectedValues(customId).mapNotNull { id -> modal.data.resolved?.channels?.get(id) }
+
+    public fun resolvedAttachments(customId: String): List<Attachment> =
+        selectedValues(customId).mapNotNull { id -> modal.data.resolved?.attachments?.get(id) }
+
+    public operator fun get(key: ModalFieldKey): String? = textValue(key.customId)
+
+    public operator fun get(key: ModalValuesKey): List<String> = selectedValues(key.customId)
+
+    public operator fun get(key: ModalBooleanKey): Boolean? = checkboxValue(key.customId)
+
+    public operator fun get(key: ModalColorKey): Color? = colorValue(key.customId)
+
+    public suspend fun updateMessage(content: String) {
+        updateMessage { text(content) }
+    }
 
     public suspend fun updateMessage(block: MessageBuilder.() -> Unit) {
         sendUpdateMessage(block)

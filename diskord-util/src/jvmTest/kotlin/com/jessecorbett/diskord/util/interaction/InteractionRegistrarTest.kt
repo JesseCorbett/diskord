@@ -335,4 +335,41 @@ class InteractionRegistrarTest {
         val guildResult = multiResult.forScope(CommandScope.Guild(guildId))
         assertEquals(2, guildResult?.created?.size)
     }
+
+    @Test
+    fun testSyncGuildCommandWithAllowedInDmsFalseDoesNotReRegister() = runTest {
+        val guildId = "987654321098765432"
+        val existing = Command(
+            id = "cmd-guild-1",
+            name = "guild-only",
+            description = "Guild only command",
+            applicationId = appId,
+            guildId = guildId,
+            availableInDMs = true,
+            version = "1"
+        )
+
+        val engine = MockEngine { request ->
+            if (request.method == HttpMethod.Get) {
+                respond(
+                    content = commandsJson(listOf(existing)),
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json")
+                )
+            } else {
+                error("No mutating calls expected for up-to-date guild command! Received: ${request.method} ${request.url}")
+            }
+        }
+
+        val restClient = DefaultRestClient(DiscordUserType.BOT, "token", engine = engine)
+        val commandClient = CommandClient(appId, restClient)
+
+        val result = commandClient.syncGuildCommands(
+            guildId,
+            listOf(CreateCommand(name = "guild-only", description = "Guild only command", allowedInDms = false))
+        )
+
+        assertTrue(result.isUpToDate)
+        assertEquals(1, result.unchanged.size)
+    }
 }

@@ -44,7 +44,7 @@ class RestWebhookIntegrationTest {
                 webhookToken = webhook.token!!,
                 message = CreateWebhookMessage(content = postContent),
                 waitForValidation = true
-            )
+            )!!
             messageId = postedMessage.id
             assertEquals(postContent, postedMessage.content)
 

@@ -1,6 +1,6 @@
 package com.jessecorbett.diskord.api.webhook
 
-import com.jessecorbett.diskord.api.channel.FileData
+import com.jessecorbett.diskord.api.common.FileData
 import com.jessecorbett.diskord.api.common.Message
 import com.jessecorbett.diskord.api.common.Webhook
 import com.jessecorbett.diskord.internal.client.RestClient

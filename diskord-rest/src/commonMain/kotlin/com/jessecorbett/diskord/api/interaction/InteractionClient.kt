@@ -1,6 +1,6 @@
 package com.jessecorbett.diskord.api.interaction
 
-import com.jessecorbett.diskord.api.channel.FileData
+import com.jessecorbett.diskord.api.common.FileData
 import com.jessecorbett.diskord.api.common.Message
 import com.jessecorbett.diskord.api.interaction.callback.InteractionCallbackResponse
 import com.jessecorbett.diskord.api.interaction.callback.InteractionResponse

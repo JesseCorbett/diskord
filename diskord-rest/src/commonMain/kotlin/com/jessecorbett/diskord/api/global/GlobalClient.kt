@@ -35,18 +35,6 @@ public class GlobalClient(client: RestClient) : RestClient by client {
     public suspend fun getBotGateway(): GatewayBotUrl = GET("/gateway/bot").body()
 
     /**
-     * Create a guild.
-     *
-     * @param guild The guild to create.
-     *
-     * @return The created guild.
-     * @throws com.jessecorbett.diskord.api.exceptions.DiscordException
-     */
-    @Deprecated("Discord removed the Create Guild endpoint from API v10.")
-    public suspend fun createGuild(guild: CreateGuild): Guild =
-        POST("/guilds", omitNulls = true) { setBody(guild) }.body()
-
-    /**
      * Get an invite.
      *
      * @param inviteCode The invite's code.
@@ -130,15 +118,6 @@ public class GlobalClient(client: RestClient) : RestClient by client {
         if (withCounts) params += "with_counts=true"
         return GET("/users/@me/guilds", "?" + params.joinToString("&")).body()
     }
-
-    /**
-     * Get the DM channels this user is in.
-     *
-     * @return List of DM channels for the current user.
-     * @throws com.jessecorbett.diskord.api.exceptions.DiscordException
-     */
-    @Deprecated("This endpoint no longer works for bots. Instead messages in DMs fire the CHANNEL_CREATE event and you can get a specific DM channel using createDM()")
-    public suspend fun getDMs(): List<Channel> = GET("/users/@me/channels").body()
 
     /**
      * Open a DM channel between the current user and another.

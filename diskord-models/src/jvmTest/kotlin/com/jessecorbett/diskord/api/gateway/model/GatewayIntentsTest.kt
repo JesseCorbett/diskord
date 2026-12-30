@@ -47,7 +47,7 @@ class GatewayIntentsTest {
 
     @Test
     fun testSerializationRoundTrip() {
-        val intents = GatewayIntents.of(GatewayIntent.GUILDS, GatewayIntent.GUILD_BANS)
+        val intents = GatewayIntents.of(GatewayIntent.GUILDS, GatewayIntent.GUILD_MODERATION)
         val encoded = defaultJson.encodeToString(GatewayIntentsSerializer, intents)
         val decoded = defaultJson.decodeFromString(GatewayIntentsSerializer, encoded)
 

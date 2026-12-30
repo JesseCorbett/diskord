@@ -6,8 +6,6 @@ import com.jessecorbett.diskord.api.common.ApplicationEmojis
 import com.jessecorbett.diskord.api.common.ApplicationRoleConnectionMetadata
 import com.jessecorbett.diskord.api.common.Emoji
 import com.jessecorbett.diskord.api.common.PatchApplication
-import com.jessecorbett.diskord.api.guild.CreateEmoji
-import com.jessecorbett.diskord.api.guild.PatchEmoji
 import com.jessecorbett.diskord.internal.client.RestClient
 import com.jessecorbett.diskord.util.DiskordInternals
 import io.ktor.client.call.*
@@ -113,19 +111,6 @@ public class ApplicationClient(
         POST("/applications/$applicationId/emojis") { setBody(emoji) }.body()
 
     /**
-     * Create an emoji for this application.
-     *
-     * @param emoji The emoji creation parameters (roles are ignored for application emojis).
-     * @return The created [Emoji].
-     */
-    @Deprecated(
-        "Use CreateApplicationEmoji instead; application emojis do not support roles.",
-        ReplaceWith("createEmoji(CreateApplicationEmoji(emoji.name, emoji.base64imageData))")
-    )
-    public suspend fun createEmoji(emoji: CreateEmoji): Emoji =
-        createEmoji(CreateApplicationEmoji(emoji.name, emoji.base64imageData))
-
-    /**
      * Update an emoji for this application.
      *
      * @param emojiId The ID of the emoji to update.
@@ -134,20 +119,6 @@ public class ApplicationClient(
      */
     public suspend fun updateEmoji(emojiId: String, emoji: PatchApplicationEmoji): Emoji =
         PATCH("/applications/$applicationId/emojis/$emojiId") { setBody(emoji) }.body()
-
-    /**
-     * Update an emoji for this application.
-     *
-     * @param emojiId The ID of the emoji to update.
-     * @param emoji The emoji updates (roles are ignored for application emojis).
-     * @return The updated [Emoji].
-     */
-    @Deprecated(
-        "Use PatchApplicationEmoji instead; application emojis only support updating name.",
-        ReplaceWith("updateEmoji(emojiId, PatchApplicationEmoji(requireNotNull(emoji.name)))")
-    )
-    public suspend fun updateEmoji(emojiId: String, emoji: PatchEmoji): Emoji =
-        updateEmoji(emojiId, PatchApplicationEmoji(requireNotNull(emoji.name) { "Application emoji name is required" }))
 
     /**
      * Delete an emoji for this application.

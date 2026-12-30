@@ -12,16 +12,12 @@ public data class StageInstance(
     @SerialName("channel_id") val channelId: String,
     @SerialName("topic") val topic: String,
     @SerialName("privacy_level") val privacyLevel: StagePrivacyLevel,
-    @Deprecated("Stage discovery has been deprecated by Discord.")
-    @SerialName("discoverable_disabled") val discoverableDisabled: Boolean = false,
     @SerialName("guild_scheduled_event_id") val guildScheduledEventId: String? = null
 )
 
 @Serializable(with = StagePrivacyLevelSerializer::class)
 public enum class StagePrivacyLevel(public override val code: Int) : CodeEnum {
     UNKNOWN(-1),
-    @Deprecated("Public stage instances have been deprecated by Discord.")
-    PUBLIC(1),
     GUILD_ONLY(2)
 }
 

@@ -1,7 +1,9 @@
 package com.jessecorbett.diskord.integration.rest
 
 import com.jessecorbett.diskord.api.interaction.CreateCommand
+import com.jessecorbett.diskord.api.interaction.InteractionContextType
 import com.jessecorbett.diskord.integration.IntegrationTestConfig
+import com.jessecorbett.diskord.util.interaction.CommandScope
 import com.jessecorbett.diskord.util.interaction.InteractionRegistrar
 import com.jessecorbett.diskord.util.interaction.SyncOptions
 import com.jessecorbett.diskord.util.interaction.syncGuildCommands
@@ -103,6 +105,65 @@ class RestInteractionRegistrarIntegrationTest {
                 try {
                     commandClient.deleteGuildCommand(guildId, id)
                 } catch (e: Exception) {
+                    // Ignore cleanup failures
+                }
+            }
+        }
+    }
+
+    @Test
+    fun testBotInteractionsDslRegistrationAndIdempotentGuildNoDmSync() = runTest {
+        val runId = Random.nextInt(100000, 999999)
+        val cmdName = "it_bot_dsl_$runId"
+        val groupName = "it_bot_grp_$runId"
+        val guildId = IntegrationTestConfig.guildId
+        val commandClient = IntegrationTestConfig.getCommandClient()
+        val registrar = InteractionRegistrar(commandClient)
+
+        val bot = IntegrationTestConfig.buildTestBot {
+            interactions {
+                autoSync = false
+                syncOptions = SyncOptions(deleteUnregistered = false)
+
+                guild(guildId) {
+                    slashCommand(cmdName, "Bot DSL guild command") {
+                        contexts = setOf(InteractionContextType.GUILD)
+                        val text by string("text", "Text argument") {
+                            autocomplete { listOf(focusedValue) }
+                        }
+                        handle { respond(text()) }
+                    }
+
+                    commandGroup(groupName, "Bot DSL command group") {
+                        subcommand("ping", "Ping subcommand") {
+                            handle { respond("pong") }
+                        }
+                    }
+                }
+            }
+        }
+
+        val createdIds = mutableListOf<String>()
+        try {
+            // First sync creates both declared guild commands
+            val firstSync = bot.interactions.sync(registrar)
+            val firstGuild = firstSync.forScope(CommandScope.Guild(guildId))
+            assertNotNull(firstGuild)
+            assertEquals(2, firstGuild.created.size, "Both bot DSL guild commands should be created")
+            createdIds += firstGuild.created.map { it.id }
+
+            // Second sync must be a complete no-op even with allowedInDms = false on a guild command
+            val secondSync = bot.interactions.sync(registrar)
+            val secondGuild = secondSync.forScope(CommandScope.Guild(guildId))
+            assertNotNull(secondGuild)
+            assertEquals(0, secondGuild.created.size)
+            assertEquals(0, secondGuild.updated.size, "Guild command with allowedInDms = false must not re-register")
+            assertEquals(2, secondGuild.unchanged.size)
+        } finally {
+            for (id in createdIds) {
+                try {
+                    commandClient.deleteGuildCommand(guildId, id)
+                } catch (_: Exception) {
                     // Ignore cleanup failures
                 }
             }

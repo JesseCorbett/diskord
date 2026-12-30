@@ -221,15 +221,15 @@ public data class RoleMentionableChange(
 @Serializable
 @SerialName("allow")
 public data class RoleAllowChange(
-    @SerialName("old_value") val oldAllow: String? = null, // TODO: is this a permissions object or what? = null
-    @SerialName("new_value") val newAllow: String? = null
+    @SerialName("old_value") val oldAllow: Permissions? = null,
+    @SerialName("new_value") val newAllow: Permissions? = null
 ) : AuditLogChange()
 
 @Serializable
 @SerialName("deny")
 public data class RoleDenyChange(
-    @SerialName("old_value") val oldDeny: String? = null,
-    @SerialName("new_value") val newDeny: String? = null
+    @SerialName("old_value") val oldDeny: Permissions? = null,
+    @SerialName("new_value") val newDeny: Permissions? = null
 ) : AuditLogChange()
 
 @Serializable

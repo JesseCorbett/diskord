@@ -13,10 +13,6 @@ import kotlinx.serialization.Serializable
 public data class PatchWebhookMessage(
     @SerialName("content") val content: String? = null,
     @SerialName("embeds") val embeds: List<Embed>? = null,
-    @Deprecated("Use WebhookClient.updateWebhookMessage with FileData attachments instead.")
-    @SerialName("file") val fileContent: List<Byte>? = null,
-    @Deprecated("Use WebhookClient.updateWebhookMessage with FileData attachments instead.")
-    @SerialName("payload_json") val fileUploadEmbed: String? = null,
     @SerialName("allowed_mentions") val allowedMentions: AllowedMentions? = null,
     @SerialName("attachments") val attachments: List<AttachmentRequest>? = null,
     @SerialName("components") val components: List<MessageComponent>? = null,

@@ -35,8 +35,6 @@ public data class Application(
     @SerialName("terms_of_service_url") val termsOfServiceUrl: String? = null,
     @SerialName("privacy_policy_url") val privacyPolicyUrl: String? = null,
     @SerialName("owner") val owner: User? = null,
-    @Deprecated("Removed from Discord Application object.")
-    @SerialName("summary") val summary: String = "",
     @SerialName("verify_key") val verifyKey: String = "",
     @SerialName("team") val team: Team? = null,
     @SerialName("guild_id") val guildId: String? = null,

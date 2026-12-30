@@ -53,30 +53,12 @@ public enum class GatewayIntent(public val mask: Int, internal val privileged: B
     GUILD_MEMBERS(0x00000002, true),
 
     /**
-     * Deprecated in favor of [GUILD_MODERATION].
-     */
-    @Deprecated("Use GUILD_MODERATION instead.", ReplaceWith("GUILD_MODERATION"))
-    GUILD_BANS(0x00000004),
-
-    /**
      * Subscribe to guild moderation events:
      * - [DiscordEvent.GUILD_BAN_ADD]
      * - [DiscordEvent.GUILD_BAN_REMOVE]
      * - [DiscordEvent.GUILD_AUDIT_LOG_ENTRY_CREATE]
      */
     GUILD_MODERATION(0x00000004),
-
-    /**
-     * Deprecated in favor of [GUILD_EXPRESSIONS].
-     */
-    @Deprecated("Use GUILD_EXPRESSIONS instead.", ReplaceWith("GUILD_EXPRESSIONS"))
-    GUILD_EMOJIS(0x00000008),
-
-    /**
-     * Deprecated in favor of [GUILD_EXPRESSIONS].
-     */
-    @Deprecated("Use GUILD_EXPRESSIONS instead.", ReplaceWith("GUILD_EXPRESSIONS"))
-    GUILD_EMOJI_AND_STICKERS(0x00000008),
 
     /**
      * Subscribe to the following events:

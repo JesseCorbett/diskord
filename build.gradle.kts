@@ -3,7 +3,6 @@ import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 
 plugins {
     `maven-publish`
-    signing
 
     alias(libs.plugins.kotlin.multiplatform) apply false
     alias(libs.plugins.kotlin.plugin.serialization) apply false
@@ -24,10 +23,6 @@ allprojects {
         compilerOptions {
             jvmTarget = JvmTarget.JVM_25
         }
-    }
-
-    tasks.matching { it.name.startsWith("dokka") }.configureEach {
-        enabled = false
     }
 }
 

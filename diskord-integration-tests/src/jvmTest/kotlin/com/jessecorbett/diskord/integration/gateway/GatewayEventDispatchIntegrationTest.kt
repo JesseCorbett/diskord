@@ -4,28 +4,23 @@ import com.jessecorbett.diskord.api.channel.CreateMessage
 import com.jessecorbett.diskord.api.channel.MessageEdit
 import com.jessecorbett.diskord.api.common.Message
 import com.jessecorbett.diskord.api.common.MessageDelete
-import com.jessecorbett.diskord.api.gateway.GatewaySession
-import com.jessecorbett.diskord.api.gateway.events.DiscordEvent
 import com.jessecorbett.diskord.api.gateway.events.MessageReactionAdd
 import com.jessecorbett.diskord.api.gateway.events.MessageUpdate
 import com.jessecorbett.diskord.api.gateway.events.Ready
 import com.jessecorbett.diskord.api.gateway.events.TypingStart
-import com.jessecorbett.diskord.api.gateway.model.GatewayIntents
+import com.jessecorbett.diskord.api.gateway.model.GatewayIntent
 import com.jessecorbett.diskord.integration.IntegrationTestConfig
-import com.jessecorbett.diskord.util.defaultJson
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
-import kotlinx.serialization.json.decodeFromJsonElement
 import org.junit.jupiter.api.BeforeEach
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
 class GatewayEventDispatchIntegrationTest {
@@ -36,17 +31,13 @@ class GatewayEventDispatchIntegrationTest {
     }
 
     @Test
-    fun testGatewayEventDispatchForMessageLifecycle() = runBlocking {
-        val botGateway = IntegrationTestConfig.globalClient.getBotGateway()
+    fun testBotSharedFlowEventDispatchForMessageLifecycle() = runBlocking {
         val botUser = IntegrationTestConfig.userClient.getCurrentUser()
-        val channel = IntegrationTestConfig.channelClient
 
         val runId = Random.nextInt(100000, 999999)
         val initialContent = "Gateway Event Test #$runId"
         val updatedContent = "Gateway Event Test #$runId (Updated)"
         val testEmoji = "👀"
-
-        val gatewayScope = CoroutineScope(Dispatchers.Default)
 
         val readyDeferred = CompletableDeferred<Ready>()
         val messageCreatedDeferred = CompletableDeferred<Message>()
@@ -57,58 +48,53 @@ class GatewayEventDispatchIntegrationTest {
 
         var targetMessageId: String? = null
 
-        val session = GatewaySession(
-            token = IntegrationTestConfig.token!!,
-            gatewayBotUrl = botGateway,
-            intents = GatewayIntents.ALL
-        )
+        val bot = IntegrationTestConfig.buildTestBot {
+            +GatewayIntent.MESSAGE_CONTENT
 
-        gatewayScope.launch {
-            session.events.collect { dispatch ->
-                when (dispatch.event) {
-                    DiscordEvent.READY -> {
-                        readyDeferred.complete(defaultJson.decodeFromJsonElement(dispatch.payload))
+            events {
+                on(ready) { readyDeferred.complete(it) }
+
+                // Exercise raw SharedFlow collection with standard Kotlin Flow operators
+                messageCreate
+                    .filter { it.channelId == IntegrationTestConfig.channelId && it.content == initialContent }
+                    .onEach { messageCreatedDeferred.complete(it) }
+                    .launchIn(botScope)
+
+                // Exercise isolated on(...) helpers
+                on(messageUpdate) { update ->
+                    if (update.id == targetMessageId) {
+                        messageUpdatedDeferred.complete(update)
                     }
-                    DiscordEvent.MESSAGE_CREATE -> {
-                        val message: Message = defaultJson.decodeFromJsonElement(dispatch.payload)
-                        if (message.channelId == IntegrationTestConfig.channelId && message.content == initialContent) {
-                            messageCreatedDeferred.complete(message)
-                        }
+                }
+                on(messageReactionAdd) { reaction ->
+                    if (reaction.messageId == targetMessageId && reaction.emoji.name == testEmoji) {
+                        reactionAddedDeferred.complete(reaction)
                     }
-                    DiscordEvent.MESSAGE_UPDATE -> {
-                        val update: MessageUpdate = defaultJson.decodeFromJsonElement(dispatch.payload)
-                        if (update.id == targetMessageId) {
-                            messageUpdatedDeferred.complete(update)
-                        }
+                }
+                on(typingStart) { typing ->
+                    if (typing.channelId == IntegrationTestConfig.channelId && typing.userId == botUser.id) {
+                        typingStartedDeferred.complete(typing)
                     }
-                    DiscordEvent.MESSAGE_REACTION_ADD -> {
-                        val reaction: MessageReactionAdd = defaultJson.decodeFromJsonElement(dispatch.payload)
-                        if (reaction.messageId == targetMessageId && reaction.emoji.name == testEmoji) {
-                            reactionAddedDeferred.complete(reaction)
-                        }
+                }
+                on(messageDelete) { delete ->
+                    if (delete.id == targetMessageId) {
+                        messageDeletedDeferred.complete(delete)
                     }
-                    DiscordEvent.TYPING_START -> {
-                        val typing: TypingStart = defaultJson.decodeFromJsonElement(dispatch.payload)
-                        if (typing.channelId == IntegrationTestConfig.channelId && typing.userId == botUser.id) {
-                            typingStartedDeferred.complete(typing)
-                        }
-                    }
-                    DiscordEvent.MESSAGE_DELETE -> {
-                        val delete: MessageDelete = defaultJson.decodeFromJsonElement(dispatch.payload)
-                        if (delete.id == targetMessageId) {
-                            messageDeletedDeferred.complete(delete)
-                        }
-                    }
-                    else -> {}
                 }
             }
         }
 
-        val sessionJob = gatewayScope.launch {
-            session.startSession()
-        }
+        // Verify auto-inferred intents from accessed BotEvents properties + explicit MESSAGE_CONTENT
+        assertTrue(GatewayIntent.GUILD_MESSAGES in bot.intents)
+        assertTrue(GatewayIntent.GUILD_MESSAGE_REACTIONS in bot.intents)
+        assertTrue(GatewayIntent.GUILD_MESSAGE_TYPING in bot.intents)
+        assertTrue(GatewayIntent.MESSAGE_CONTENT in bot.intents)
+
+        val channel = bot.channel(IntegrationTestConfig.channelId)
 
         try {
+            bot.start()
+
             // 1. Wait for Gateway Ready
             withTimeout(20.seconds) {
                 readyDeferred.await()
@@ -160,18 +146,14 @@ class GatewayEventDispatchIntegrationTest {
 
             targetMessageId = null // Cleaned up successfully
         } finally {
-            // Ensure message is deleted if error occurred prior to deletion
             targetMessageId?.let { id ->
                 try {
                     channel.deleteMessage(id)
-                } catch (e: Exception) {
+                } catch (_: Exception) {
                     // Ignore cleanup error
                 }
             }
-
-            session.closeSession()
-            sessionJob.cancel()
-            gatewayScope.cancel()
+            bot.stop()
         }
     }
 }

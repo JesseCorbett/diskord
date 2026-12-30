@@ -2,29 +2,35 @@ package com.jessecorbett.diskord.bot.events
 
 import com.jessecorbett.diskord.DiskordDsl
 import com.jessecorbett.diskord.api.automod.AutoModerationRule
+import com.jessecorbett.diskord.api.channel.ChannelClient
 import com.jessecorbett.diskord.api.common.*
 import com.jessecorbett.diskord.api.event.GuildScheduledEvent
 import com.jessecorbett.diskord.api.gateway.GatewayDispatchEvent
 import com.jessecorbett.diskord.api.gateway.events.*
 import com.jessecorbett.diskord.api.gateway.model.GatewayIntent
 import com.jessecorbett.diskord.api.gateway.model.GatewayIntents
+import com.jessecorbett.diskord.api.guild.GuildClient
 import com.jessecorbett.diskord.api.interaction.Interaction
 import com.jessecorbett.diskord.api.interaction.command.GuildCommandPermissions
 import com.jessecorbett.diskord.api.monetization.Entitlement
 import com.jessecorbett.diskord.api.monetization.Subscription
 import com.jessecorbett.diskord.api.soundboard.SoundboardSound
 import com.jessecorbett.diskord.api.stage.StageInstance
+import com.jessecorbett.diskord.bot.RestClients
+import com.jessecorbett.diskord.bot.message.MessageBuilder
+import com.jessecorbett.diskord.bot.sendReply
+import com.jessecorbett.diskord.internal.client.RestClient
 import com.jessecorbett.diskord.util.defaultJson
 import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.supervisorScope
 import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.json.JsonElement
 import kotlin.concurrent.Volatile
@@ -43,10 +49,11 @@ import kotlin.concurrent.Volatile
 public class BotEvents(
     public val rawEvents: SharedFlow<GatewayDispatchEvent>,
     public val botScope: CoroutineScope,
+    public override val rest: RestClient,
     private val onError: suspend (Throwable) -> Unit = { error ->
         logger.error(error) { "Unhandled exception in event handler" }
     }
-) {
+) : RestClients {
     private companion object {
         private const val EVENT_BUFFER_CAPACITY = 64
         private val logger = KotlinLogging.logger {}
@@ -62,11 +69,14 @@ public class BotEvents(
         }
     }
 
-    private val bindings: MutableMap<DiscordEvent, EventBinding<*>> = mutableMapOf()
-    private val trackedIntents: MutableSet<GatewayIntent> = mutableSetOf()
+    @Volatile
+    private var bindings: Map<DiscordEvent, EventBinding<*>> = emptyMap()
+    @Volatile
+    private var trackedIntents: Set<GatewayIntent> = emptySet()
 
     @Volatile
     private var initialized: Boolean = false
+    @Volatile
     private var initFlow: MutableSharedFlow<Ready>? = null
 
     private var routerJob: Job? = null
@@ -125,19 +135,21 @@ public class BotEvents(
 
     /**
      * Subscribes [handler] to [flow], launching each event invocation in an isolated child coroutine
-     * under a [SupervisorJob] so slow or failing handlers never stall the event stream or cancel siblings.
+     * under a [supervisorScope] so slow or failing handlers never stall the event stream or cancel siblings,
+     * and cancelling the returned [Job] cleanly cancels all in-flight handlers.
      */
     public fun <T> on(flow: SharedFlow<T>, handler: suspend (T) -> Unit): Job {
-        val handlerScope = CoroutineScope(botScope.coroutineContext + SupervisorJob(botScope.coroutineContext[Job]))
         return botScope.launch(start = CoroutineStart.UNDISPATCHED) {
-            flow.collect { event ->
-                handlerScope.launch {
-                    try {
-                        handler(event)
-                    } catch (ce: CancellationException) {
-                        throw ce
-                    } catch (t: Throwable) {
-                        safeOnError(t)
+            supervisorScope {
+                flow.collect { event ->
+                    launch {
+                        try {
+                            handler(event)
+                        } catch (ce: CancellationException) {
+                            throw ce
+                        } catch (t: Throwable) {
+                            safeOnError(t)
+                        }
                     }
                 }
             }
@@ -160,10 +172,36 @@ public class BotEvents(
         serializer: DeserializationStrategy<T>,
         vararg intents: GatewayIntent
     ): SharedFlow<T> {
-        trackedIntents.addAll(intents)
-        val binding = bindings.getOrPut(event) { EventBinding(serializer) } as EventBinding<T>
-        return binding.flow.asSharedFlow()
+        if (intents.isNotEmpty()) {
+            trackedIntents = trackedIntents + intents
+        }
+        val existing = bindings[event] as? EventBinding<T>
+        if (existing != null) return existing.flow.asSharedFlow()
+        val created = EventBinding(serializer)
+        bindings = bindings + (event to created)
+        return created.flow.asSharedFlow()
     }
+
+    // =========================================================================
+    // Message Convenience Helpers
+    // =========================================================================
+
+    public val Message.channel: ChannelClient
+        get() = channel(channelId)
+
+    public val Message.guild: GuildClient?
+        get() = guildId?.let { guild(it) }
+
+    public suspend fun Message.delete() {
+        channel.deleteMessage(id)
+    }
+
+    public suspend fun Message.reply(content: String): Message = reply {
+        text(content)
+    }
+
+    public suspend fun Message.reply(block: MessageBuilder.() -> Unit): Message =
+        channel.sendReply(messageId = id, channelId = channelId, guildId = guildId, block = block)
 
     // =========================================================================
     // Lifecycle Events (no intents required)
@@ -218,6 +256,23 @@ public class BotEvents(
             GatewayIntent.DIRECT_MESSAGES
         )
 
+    public val channelInfo: SharedFlow<ChannelInfo>
+        get() = eventFlow(DiscordEvent.CHANNEL_INFO, ChannelInfo.serializer())
+
+    public val voiceChannelStatusUpdate: SharedFlow<VoiceChannelStatusUpdate>
+        get() = eventFlow(
+            DiscordEvent.VOICE_CHANNEL_STATUS_UPDATE,
+            VoiceChannelStatusUpdate.serializer(),
+            GatewayIntent.GUILDS
+        )
+
+    public val voiceChannelStartTimeUpdate: SharedFlow<VoiceChannelStartTimeUpdate>
+        get() = eventFlow(
+            DiscordEvent.VOICE_CHANNEL_START_TIME_UPDATE,
+            VoiceChannelStartTimeUpdate.serializer(),
+            GatewayIntent.GUILDS
+        )
+
     public val threadCreate: SharedFlow<GuildThread>
         get() = eventFlow(DiscordEvent.THREAD_CREATE, GuildThread.serializer(), GatewayIntent.GUILDS)
 
@@ -246,8 +301,8 @@ public class BotEvents(
     public val guildUpdate: SharedFlow<Guild>
         get() = eventFlow(DiscordEvent.GUILD_UPDATE, Guild.serializer(), GatewayIntent.GUILDS)
 
-    public val guildDelete: SharedFlow<Guild>
-        get() = eventFlow(DiscordEvent.GUILD_DELETE, Guild.serializer(), GatewayIntent.GUILDS)
+    public val guildDelete: SharedFlow<UnavailableGuild>
+        get() = eventFlow(DiscordEvent.GUILD_DELETE, UnavailableGuild.serializer(), GatewayIntent.GUILDS)
 
     public val guildRoleCreate: SharedFlow<GuildRoleCreate>
         get() = eventFlow(DiscordEvent.GUILD_ROLE_CREATE, GuildRoleCreate.serializer(), GatewayIntent.GUILDS)
@@ -524,6 +579,9 @@ public class BotEvents(
             GuildSoundboardSoundsUpdate.serializer(),
             GatewayIntent.GUILD_EXPRESSIONS
         )
+
+    public val soundboardSounds: SharedFlow<SoundboardSounds>
+        get() = eventFlow(DiscordEvent.SOUNDBOARD_SOUNDS, SoundboardSounds.serializer())
 
     public val entitlementCreate: SharedFlow<Entitlement>
         get() = eventFlow(DiscordEvent.ENTITLEMENT_CREATE, Entitlement.serializer())

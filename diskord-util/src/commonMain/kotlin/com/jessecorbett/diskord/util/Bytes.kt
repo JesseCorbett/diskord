@@ -1,6 +1,6 @@
 package com.jessecorbett.diskord.util
 
-import com.jessecorbett.diskord.api.channel.FileData
+import com.jessecorbett.diskord.api.common.FileData
 import kotlinx.io.Buffer
 
 /**
@@ -15,7 +15,7 @@ import kotlinx.io.Buffer
  */
 public fun ByteArray.toFileData(
     filename: String,
-    contentType: String?,
+    contentType: String? = null,
     offset: Int = 0,
     length: Int = size - offset
 ): FileData {
@@ -24,14 +24,3 @@ public fun ByteArray.toFileData(
 
     return FileData(buffer, filename, contentType)
 }
-
-// TODO: This should be removed and merged into the other toFileData function on the next breaking pass.
-@Deprecated(
-    "Use toFileData(String, String?, Int, Int) instead.",
-    ReplaceWith("toFileData(filename, null, offset, length)")
-)
-public fun ByteArray.toFileData(
-    filename: String,
-    offset: Int = 0,
-    length: Int = size - offset
-): FileData = toFileData(filename, null, offset = offset, length = length)

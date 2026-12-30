@@ -47,7 +47,5 @@ public data class IntegrationApplication(
     @SerialName("name") val name: String,
     @SerialName("icon") val iconHash: String? = null,
     @SerialName("description") val description: String,
-    @Deprecated("Removed from Discord API.")
-    @SerialName("summary") val summary: String? = null,
     @SerialName("bot") val botUser: User? = null
 )

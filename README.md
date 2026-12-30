@@ -2,7 +2,7 @@
 [![Maven Central](https://img.shields.io/maven-central/v/com.jessecorbett/diskord-bot.svg?label=Maven%20Central)](https://search.maven.org/search?q=g:%22com.jessecorbett%22%20AND%20a:%22diskord-bot%22)
 [![Discord](https://img.shields.io/discord/424046347428167688.svg?style=flat-square)](https://discord.gg/UPTWsZ5)
 
-A multiplatform Kotlin client for Discord bots with a simple and concise DSL supporting JVM and NodeJS
+A multiplatform Kotlin client for Discord bots with a simple and concise DSL supporting JVM, Node.js, macOS (Apple Silicon), and Windows (x64)
 
 Built as a lean client using coroutines that gets the intricacies of rate limits, async, and data models out of your way in a clean and easy to use SDK
 
@@ -21,12 +21,13 @@ repositories {
 }
 
 dependencies {
-    implementation("com.jessecorbett:diskord-bot:5.4.1")
+    implementation("com.jessecorbett:diskord-bot:6.0.0")
 }
 ```
 
-Note: The `diskord-bot` artifact bundles `org.slf4j:slf4j-simple` to provide basic logging to STDOUT with no
-configuration. This can be excluded in favor of your own slf4j logger using gradle exclusion:
+Note: Only the `diskord-bot` artifact bundles `org.slf4j:slf4j-simple` to provide basic logging to STDOUT with no
+configuration (the lower-level `diskord-rest`, `diskord-gateway`, and `diskord-util` artifacts only depend on `slf4j-api`).
+This can be excluded in favor of your own slf4j logger using gradle exclusion:
 
 ```kotlin
 // Kotlin build.gradle.kts
@@ -43,15 +44,15 @@ The library is split into modular multiplatform artifacts:
 - `diskord-rest` — Typed Ktor REST clients for the Discord HTTP API.
 - `diskord-gateway` — WebSocket gateway client emitting a single root `SharedFlow<GatewayDispatchEvent>`.
 - `diskord-util` — `AutoGateway`, `InteractionRegistrar`, and model/permission/CDN utilities.
-- `diskord-bot` — High-level `SharedFlow` event streams, typed interaction/autocomplete/component/modal DSL, and bot lifecycle. [Read more](https://gitlab.com/diskord/diskord/-/blob/master/diskord-bot/README.md)
+- `diskord-bot` — High-level `SharedFlow` event streams, typed interaction/autocomplete/component/modal DSL, and bot lifecycle. [Read more](https://github.com/JesseCorbett/diskord/blob/master/diskord-bot/README.md)
 
 ## How do I use this?
 
 [Dokka documentation](https://diskord.gitlab.io/diskord/)
 
-For an example project you can easily clone to get started, look at the [diskord-starter repo.](https://gitlab.com/diskord/diskord-starter)
+For an example project you can easily clone to get started, look at the [diskord-starter repo.](https://github.com/JesseCorbett/diskord-starter)
 
-There are also a collection of examples in the [diskord-examples repo.](https://gitlab.com/diskord/diskord-examples)
+There are also a collection of examples in the [diskord-examples repo.](https://github.com/JesseCorbett/diskord-examples)
 
 ### Simple Example
 
@@ -75,7 +76,7 @@ suspend fun main() = bot(TOKEN) {
         // Or collect any event stream directly with standard Kotlin Flow operators
         messageCreate
             .filter { it.content == "!ping" }
-            .onEach { println("Ping from ${it.author.username} in ${it.channelId}") }
+            .onEach { it.reply("Pong!") }
             .launchIn(botScope)
     }
 
@@ -89,7 +90,7 @@ suspend fun main() = bot(TOKEN) {
             }
             handle {
                 respond {
-                    content = message() ?: "The message was null, because it is optional"
+                    text(message() ?: "The message was null, because it is optional")
                     actionRow {
                         button(customId = "ack:echo", label = "Got it", style = ButtonStyle.Secondary)
                     }
@@ -110,7 +111,7 @@ suspend fun main() = bot(TOKEN) {
                 val secret by boolean("secret", "Send the emoji secretly")
                 handle {
                     respond {
-                        content = "🤫"
+                        text("🤫")
                         if (secret()) ephemeral()
                     }
                 }
@@ -130,6 +131,3 @@ suspend fun main() = bot(TOKEN) {
     * No, voice chat is not supported at this time. If you need it I recommend checking out another SDK
 * Can I contact you to ask a question/contribute to the project/report a bug?
     * [We've got a discord server for just that](https://discord.gg/UPTWsZ5)
-* What if I'm hip and cool, and I want to use a newer more ~~unstable~~ exciting version?
-    * You can use our development versions by using the snapshot repository
-    * Include https://oss.sonatype.org/content/repositories/snapshots/ in your gradle repositories

@@ -19,7 +19,8 @@ import com.jessecorbett.diskord.internal.client.RestClient
  * @param restClient the client to use for lookup
  */
 public suspend fun computePermissions(user: User, channel: GuildChannel, restClient: RestClient): Permissions {
-    val client = GuildClient(channel.guildId!!, restClient) // TODO: Resolve npe
+    val guildId = requireNotNull(channel.guildId) { "Channel is not associated with a guild" }
+    val client = GuildClient(guildId, restClient)
 
     return computePermissions(client.getMember(user.id), channel, client.getGuild())
 }
@@ -49,7 +50,15 @@ internal fun computeBasePermissions(member: GuildMember, guild: Guild): Permissi
         return Permissions.ALL
     }
 
-    val permissions = guild.permissions ?: Permissions.NONE
+    val everyoneRole = guild.roles.find { it.id == guild.id } ?: guild.roles.find { it.name == "@everyone" }
+    var permissions = (everyoneRole?.permissions ?: Permissions.NONE) + (guild.permissions ?: Permissions.NONE)
+
+    for (role in guild.roles) {
+        if (role.id in member.roleIds) {
+            permissions += role.permissions
+        }
+    }
+
     if (Permission.ADMINISTRATOR in permissions) {
         return Permissions.ALL
     }
@@ -76,31 +85,29 @@ internal fun computeOverwrites(
         return Permissions.ALL
     }
 
-    val everyone = guild.roles.find { it.name == "@everyone" }
+    val overwrites = channel.permissionOverwrites
+    var permissions = basePermissions
 
-    return channel.permissionOverwrites.let { overwrites ->
-        var deniedOverwrites = 0L
-        var allowedOverwrites = 0L
-
-        if (everyone != null) {
-            overwrites.find { it.type == OverwriteType.ROLE && it.id == everyone.id }?.also {
-                deniedOverwrites = deniedOverwrites or it.denied
-                allowedOverwrites = allowedOverwrites or it.allowed
-            }
+    val everyone = guild.roles.find { it.id == guild.id } ?: guild.roles.find { it.name == "@everyone" }
+    if (everyone != null) {
+        overwrites.find { it.type == OverwriteType.ROLE && it.id == everyone.id }?.let {
+            permissions = (permissions - it.denied) + it.allowed
         }
-
-        overwrites.filter { it.type == OverwriteType.ROLE && it.id in member.roleIds }.forEach {
-            deniedOverwrites = deniedOverwrites or it.denied
-            allowedOverwrites = allowedOverwrites or it.allowed
-        }
-
-        overwrites.find { it.type == OverwriteType.MEMBER && it.id == member.user?.id }?.also {
-            deniedOverwrites = deniedOverwrites or it.denied
-            allowedOverwrites = allowedOverwrites or it.allowed
-        }
-
-        (basePermissions - deniedOverwrites) + allowedOverwrites
     }
+
+    var roleDenied = 0L
+    var roleAllowed = 0L
+    overwrites.filter { it.type == OverwriteType.ROLE && it.id in member.roleIds }.forEach {
+        roleDenied = roleDenied or it.denied
+        roleAllowed = roleAllowed or it.allowed
+    }
+    permissions = (permissions - roleDenied) + roleAllowed
+
+    overwrites.find { it.type == OverwriteType.MEMBER && it.id == member.user?.id }?.let {
+        permissions = (permissions - it.denied) + it.allowed
+    }
+
+    return permissions
 }
 
 private infix fun Long.or(permissions: Permissions) = this or permissions.value

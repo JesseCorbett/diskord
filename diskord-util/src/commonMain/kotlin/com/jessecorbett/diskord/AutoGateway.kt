@@ -79,6 +79,8 @@ public class AutoGateway(
                 createdSessions += session
                 createdJobs += job
             }
+            sessions = createdSessions.toList()
+            sessionJobs = createdJobs.toList()
             if (bucketIndex < shardBuckets.lastIndex) {
                 logger.debug {
                     "Started shard bucket ${bucketIndex + 1} of ${shardBuckets.size}; " +
@@ -87,9 +89,6 @@ public class AutoGateway(
                 delay(SHARD_BUCKET_DELAY_MS)
             }
         }
-
-        sessions = createdSessions
-        sessionJobs = createdJobs
 
         logger.debug { "Now tracking ${sessions.size} session(s)" }
 

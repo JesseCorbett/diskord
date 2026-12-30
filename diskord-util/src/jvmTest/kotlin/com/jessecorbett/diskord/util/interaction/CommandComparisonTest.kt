@@ -118,6 +118,22 @@ class CommandComparisonTest {
     }
 
     @Test
+    fun testGuildCommandIgnoresGlobalOnlyDmIntegrationAndContextFields() {
+        val existingGuildCommand = baseCommand.copy(
+            guildId = "guild-999",
+            availableInDMs = true,
+            integrationTypes = emptySet(),
+            contexts = null
+        )
+        val declaredGuildCommand = matchingCreateCommand.copy(
+            allowedInDms = false,
+            integrationTypes = setOf(CommandIntegrationType.GUILD, CommandIntegrationType.USER),
+            contexts = setOf(InteractionContextType.GUILD)
+        )
+        assertTrue(existingGuildCommand.matches(declaredGuildCommand))
+    }
+
+    @Test
     fun testNsfwMismatch() {
         val diffNsfw = matchingCreateCommand.copy(nsfw = true)
         assertFalse(baseCommand.matches(diffNsfw))

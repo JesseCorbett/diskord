@@ -1,15 +1,11 @@
 package com.jessecorbett.diskord.integration.rest
 
-import com.jessecorbett.diskord.api.channel.ChannelClient
 import com.jessecorbett.diskord.api.channel.CreateMessage
 import com.jessecorbett.diskord.api.channel.CreateThread
-import com.jessecorbett.diskord.api.channel.Embed
-import com.jessecorbett.diskord.api.channel.EmbedField
 import com.jessecorbett.diskord.api.channel.MessageEdit
-import com.jessecorbett.diskord.api.common.ActionRow
-import com.jessecorbett.diskord.api.common.Button
 import com.jessecorbett.diskord.api.common.ButtonStyle
 import com.jessecorbett.diskord.api.common.NamedChannel
+import com.jessecorbett.diskord.bot.message.MessageBuilder
 import com.jessecorbett.diskord.integration.IntegrationTestConfig
 import com.jessecorbett.diskord.util.Colors
 import kotlinx.coroutines.test.runTest
@@ -43,51 +39,35 @@ class RestChannelAndMessagesIntegrationTest {
 
         val channel = IntegrationTestConfig.channelClient
 
-        // 1. Create message with Embed and ActionRow Button
-        val message = channel.createMessage(
-            CreateMessage(
-                content = initialContent,
-                embeds = listOf(
-                    Embed(
-                        title = "Integration Test",
-                        description = "Running automated REST client verification",
-                        color = Colors.GREEN,
-                        fields = mutableListOf(
-                            EmbedField("Run ID", runId.toString(), inline = true),
-                            EmbedField("Status", "In Progress", inline = true)
-                        )
-                    )
-                ),
-                messageComponents = listOf(
-                    ActionRow(
-                        listOf(
-                            Button(
-                                customId = "btn_$runId",
-                                label = "Test Button",
-                                style = ButtonStyle.Primary
-                            )
-                        )
-                    )
-                )
-            )
-        )
+        // 1. Create message using diskord-bot's Components V2 MessageBuilder DSL (Container + TextDisplay + ActionRow)
+        val messagePayload = MessageBuilder().apply {
+            container(accentColor = Colors.GREEN) {
+                text("## Integration Test\n$initialContent")
+                separator()
+                text("Run ID: `$runId` | Status: In Progress")
+                actionRow {
+                    button(customId = "btn_$runId", label = "Test Button", style = ButtonStyle.Primary)
+                }
+            }
+        }.toCreateMessage()
+        val message = channel.createMessage(messagePayload)
 
         try {
-            assertEquals(initialContent, message.content)
-            assertEquals(1, message.embeds.size)
-            assertEquals("Integration Test", message.embeds[0].title)
+            assertTrue(message.components.isNotEmpty(), "V2 message should contain components")
 
             // 2. Fetch created message
             val fetchedMessage = channel.getMessage(message.id)
             assertEquals(message.id, fetchedMessage.id)
-            assertEquals(initialContent, fetchedMessage.content)
 
-            // 3. Edit message
+            // 3. Edit message with updated V2 components
+            val editedPayload = MessageBuilder().apply {
+                text(editedContent)
+            }.toCreateMessage()
             val edited = channel.editMessage(
                 message.id,
-                MessageEdit(content = editedContent)
+                MessageEdit(components = editedPayload.messageComponents, flags = editedPayload.flags)
             )
-            assertEquals(editedContent, edited.content)
+            assertTrue(edited.components.isNotEmpty(), "Edited V2 message should contain components")
 
             // 4. Reactions: Add, Fetch, Delete
             val emoji = "👍"
@@ -101,8 +81,8 @@ class RestChannelAndMessagesIntegrationTest {
 
             // 5. Pins: Pin, Check, Unpin
             channel.pinMessage(message.id)
-            val pinnedMessages = channel.getPinnedMessages()
-            assertTrue(pinnedMessages.any { it.id == message.id }, "Message should be pinned")
+            val pinnedMessages = channel.getChannelPins()
+            assertTrue(pinnedMessages.items.any { it.message.id == message.id }, "Message should be pinned")
 
             channel.unpinMessage(message.id)
 
@@ -138,15 +118,15 @@ class RestChannelAndMessagesIntegrationTest {
             threadId = thread.id
             assertEquals("it-thread-$runId", thread.name)
 
-            // Send a message inside the thread
-            val threadClient = ChannelClient(thread.id, IntegrationTestConfig.restClient)
+            // Send a message inside the thread via DiskordBot's channel() factory
+            val threadClient = IntegrationTestConfig.restBot.channel(thread.id)
             val threadMsg = threadClient.createMessage(CreateMessage("Hello inside thread #$runId"))
             assertEquals("Hello inside thread #$runId", threadMsg.content)
         } finally {
             // Clean up thread
             if (threadId != null) {
                 try {
-                    ChannelClient(threadId, IntegrationTestConfig.restClient).deleteChannel()
+                    IntegrationTestConfig.restBot.channel(threadId).deleteChannel()
                 } catch (e: Exception) {
                     // Ignore cleanup error
                 }

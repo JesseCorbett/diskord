@@ -30,7 +30,7 @@ suspend fun main() = bot(System.getenv("DISCORD_TOKEN")) {
         // Or collect any SharedFlow directly with standard Flow operators
         messageCreate
             .filter { it.isFromUser && it.content == "hi bot" }
-            .onEach { message -> println("Hello ${message.author.username}!") }
+            .onEach { message -> message.reply("Hello ${message.author.username}!") }
             .launchIn(botScope)
     }
 
@@ -64,10 +64,9 @@ suspend fun main() = bot(System.getenv("DISCORD_TOKEN")) {
             handle {
                 respond {
                     ephemeral()
-                    embed {
-                        title = "Topic: ${topic()}"
-                        description = "Documentation summary for `${topic()}`."
-                        color = Colors.CORNFLOWERBLUE
+                    container(accentColor = Colors.CORNFLOWERBLUE) {
+                        text("## Topic: ${topic()}")
+                        text("Documentation summary for `${topic()}`.")
                     }
                 }
             }
@@ -76,7 +75,7 @@ suspend fun main() = bot(System.getenv("DISCORD_TOKEN")) {
         slashCommand("ticket", "Open a support ticket") {
             handle {
                 respond {
-                    content = "Choose an action:"
+                    text("Choose an action:")
                     actionRow {
                         button("ticket:create", "Create Ticket", style = ButtonStyle.Primary)
                         button("ticket:cancel", "Cancel", style = ButtonStyle.Danger)

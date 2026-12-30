@@ -5,11 +5,13 @@ import com.jessecorbett.diskord.api.common.ComponentType
 import com.jessecorbett.diskord.api.common.Permissions
 import com.jessecorbett.diskord.api.interaction.ApplicationCommand
 import com.jessecorbett.diskord.api.interaction.AutocompletePrompt
+import com.jessecorbett.diskord.api.interaction.CommandIntegrationType
 import com.jessecorbett.diskord.api.interaction.CommandInteractionOptionResponse
 import com.jessecorbett.diskord.api.interaction.CreateCommand
 import com.jessecorbett.diskord.api.interaction.IntegerResponse
 import com.jessecorbett.diskord.api.interaction.Interaction
 import com.jessecorbett.diskord.api.interaction.InteractionClient
+import com.jessecorbett.diskord.api.interaction.InteractionContextType
 import com.jessecorbett.diskord.api.interaction.InteractionPing
 import com.jessecorbett.diskord.api.interaction.MessageComponent
 import com.jessecorbett.diskord.api.interaction.ModalSubmit
@@ -30,12 +32,23 @@ import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 
 internal data class CommandRouteKey(
     val type: CommandType,
     val name: String,
     val group: String? = null,
-    val subcommand: String? = null
+    val subcommand: String? = null,
+    val guildId: String? = null
+)
+
+internal data class ComponentHandlerEntry(
+    val key: String,
+    val componentTypes: Set<Int>?,
+    val handler: suspend ComponentContext.() -> Unit
 )
 
 internal sealed class RegisteredCommandHandler {
@@ -54,7 +67,10 @@ public class SlashCommandBuilder(
     public val description: String
 ) : OptionDeclaringBuilder() {
     public var defaultMemberPermissions: Permissions? = null
-    public var allowedInDms: Boolean = true
+    public var contexts: Set<InteractionContextType>? = null
+    public var integrationTypes: Set<CommandIntegrationType>? = null
+    public var localizedNames: Map<String, String>? = null
+    public var localizedDescriptions: Map<String, String>? = null
     public var nsfw: Boolean = false
 
     internal var handler: (suspend SlashCommandContext.() -> Unit)? = null
@@ -65,12 +81,15 @@ public class SlashCommandBuilder(
 
     internal fun buildCommand(): CreateCommand = CreateCommand(
         name = name,
+        localizedNames = localizedNames,
         description = description,
+        localizedDescriptions = localizedDescriptions,
         options = declaredOptions.takeIf { it.isNotEmpty() },
         defaultPermission = defaultMemberPermissions,
-        allowedInDms = allowedInDms,
         nsfw = nsfw,
-        type = CommandType.ChatInput
+        type = CommandType.ChatInput,
+        integrationTypes = integrationTypes,
+        contexts = contexts
     )
 }
 
@@ -120,7 +139,10 @@ public class CommandGroupBuilder(
     public val description: String
 ) {
     public var defaultMemberPermissions: Permissions? = null
-    public var allowedInDms: Boolean = true
+    public var contexts: Set<InteractionContextType>? = null
+    public var integrationTypes: Set<CommandIntegrationType>? = null
+    public var localizedNames: Map<String, String>? = null
+    public var localizedDescriptions: Map<String, String>? = null
     public var nsfw: Boolean = false
 
     internal val subcommands: MutableList<SubcommandBuilder> = mutableListOf()
@@ -136,19 +158,25 @@ public class CommandGroupBuilder(
 
     internal fun buildCommand(): CreateCommand = CreateCommand(
         name = name,
+        localizedNames = localizedNames,
         description = description,
+        localizedDescriptions = localizedDescriptions,
         options = subcommands.map { it.buildOption() } + subgroups.map { it.buildOption() },
         defaultPermission = defaultMemberPermissions,
-        allowedInDms = allowedInDms,
         nsfw = nsfw,
-        type = CommandType.ChatInput
+        type = CommandType.ChatInput,
+        integrationTypes = integrationTypes,
+        contexts = contexts
     )
 }
 
 @DiskordDsl
 public class UserCommandBuilder(public val name: String) {
     public var defaultMemberPermissions: Permissions? = null
-    public var allowedInDms: Boolean = true
+    public var contexts: Set<InteractionContextType>? = null
+    public var integrationTypes: Set<CommandIntegrationType>? = null
+    public var localizedNames: Map<String, String>? = null
+    public var nsfw: Boolean = false
 
     internal var handler: (suspend UserCommandContext.() -> Unit)? = null
 
@@ -158,16 +186,22 @@ public class UserCommandBuilder(public val name: String) {
 
     internal fun buildCommand(): CreateCommand = CreateCommand(
         name = name,
+        localizedNames = localizedNames,
         defaultPermission = defaultMemberPermissions,
-        allowedInDms = allowedInDms,
-        type = CommandType.User
+        nsfw = nsfw,
+        type = CommandType.User,
+        integrationTypes = integrationTypes,
+        contexts = contexts
     )
 }
 
 @DiskordDsl
 public class MessageCommandBuilder(public val name: String) {
     public var defaultMemberPermissions: Permissions? = null
-    public var allowedInDms: Boolean = true
+    public var contexts: Set<InteractionContextType>? = null
+    public var integrationTypes: Set<CommandIntegrationType>? = null
+    public var localizedNames: Map<String, String>? = null
+    public var nsfw: Boolean = false
 
     internal var handler: (suspend MessageCommandContext.() -> Unit)? = null
 
@@ -177,9 +211,12 @@ public class MessageCommandBuilder(public val name: String) {
 
     internal fun buildCommand(): CreateCommand = CreateCommand(
         name = name,
+        localizedNames = localizedNames,
         defaultPermission = defaultMemberPermissions,
-        allowedInDms = allowedInDms,
-        type = CommandType.Message
+        nsfw = nsfw,
+        type = CommandType.Message,
+        integrationTypes = integrationTypes,
+        contexts = contexts
     )
 }
 
@@ -254,15 +291,15 @@ public class InteractionsBuilder {
     private val guildCommands: MutableMap<String, MutableList<CreateCommand>> = mutableMapOf()
     private val commandRoutes: MutableMap<CommandRouteKey, RegisteredCommandHandler> = mutableMapOf()
 
-    private val exactComponentHandlers: MutableMap<String, suspend ComponentContext.() -> Unit> = mutableMapOf()
-    private val prefixComponentHandlers: MutableList<Pair<String, suspend ComponentContext.() -> Unit>> = mutableListOf()
+    private val exactComponentHandlers: MutableList<ComponentHandlerEntry> = mutableListOf()
+    private val prefixComponentHandlers: MutableList<ComponentHandlerEntry> = mutableListOf()
 
     private val exactModalHandlers: MutableMap<String, suspend ModalSubmitContext.() -> Unit> = mutableMapOf()
     private val prefixModalHandlers: MutableList<Pair<String, suspend ModalSubmitContext.() -> Unit>> = mutableListOf()
 
     private val globalScope = CommandScopeBuilder(
         addCommand = { globalCommands += it },
-        addRoute = { key, handler -> commandRoutes[key] = handler }
+        addRoute = { key, handler -> commandRoutes[key.copy(guildId = null)] = handler }
     )
 
     public fun slashCommand(name: String, description: String, block: SlashCommandBuilder.() -> Unit) {
@@ -285,42 +322,46 @@ public class InteractionsBuilder {
         val list = guildCommands.getOrPut(guildId) { mutableListOf() }
         CommandScopeBuilder(
             addCommand = { list += it },
-            addRoute = { key, handler -> commandRoutes[key] = handler }
+            addRoute = { key, handler -> commandRoutes[key.copy(guildId = guildId)] = handler }
         ).apply(block)
     }
 
     // ---- Component Handlers ----
 
     public fun button(customId: String, handler: suspend ComponentContext.() -> Unit) {
-        component(customId) {
-            if (componentType == ComponentType.BUTTON.code) handler()
-        }
+        exactComponentHandlers.removeAll { it.key == customId && it.componentTypes == BUTTON_COMPONENT_TYPES }
+        exactComponentHandlers += ComponentHandlerEntry(customId, BUTTON_COMPONENT_TYPES, handler)
     }
 
     public fun buttonPrefix(prefix: String, handler: suspend ComponentContext.() -> Unit) {
-        componentPrefix(prefix) {
-            if (componentType == ComponentType.BUTTON.code) handler()
-        }
+        prefixComponentHandlers += ComponentHandlerEntry(prefix, BUTTON_COMPONENT_TYPES, handler)
     }
 
     public fun selectMenu(customId: String, handler: suspend ComponentContext.() -> Unit) {
-        component(customId) {
-            if (componentType in SELECT_MENU_COMPONENT_TYPES) handler()
-        }
+        exactComponentHandlers.removeAll { it.key == customId && it.componentTypes == SELECT_MENU_COMPONENT_TYPES }
+        exactComponentHandlers += ComponentHandlerEntry(customId, SELECT_MENU_COMPONENT_TYPES, handler)
     }
 
     public fun selectMenuPrefix(prefix: String, handler: suspend ComponentContext.() -> Unit) {
-        componentPrefix(prefix) {
-            if (componentType in SELECT_MENU_COMPONENT_TYPES) handler()
-        }
+        prefixComponentHandlers += ComponentHandlerEntry(prefix, SELECT_MENU_COMPONENT_TYPES, handler)
+    }
+
+    public fun menuActionItem(customId: String, handler: suspend ComponentContext.() -> Unit) {
+        exactComponentHandlers.removeAll { it.key == customId && it.componentTypes == MENU_ACTION_COMPONENT_TYPES }
+        exactComponentHandlers += ComponentHandlerEntry(customId, MENU_ACTION_COMPONENT_TYPES, handler)
+    }
+
+    public fun menuActionItemPrefix(prefix: String, handler: suspend ComponentContext.() -> Unit) {
+        prefixComponentHandlers += ComponentHandlerEntry(prefix, MENU_ACTION_COMPONENT_TYPES, handler)
     }
 
     public fun component(customId: String, handler: suspend ComponentContext.() -> Unit) {
-        exactComponentHandlers[customId] = handler
+        exactComponentHandlers.removeAll { it.key == customId && it.componentTypes == null }
+        exactComponentHandlers += ComponentHandlerEntry(customId, null, handler)
     }
 
     public fun componentPrefix(prefix: String, handler: suspend ComponentContext.() -> Unit) {
-        prefixComponentHandlers += prefix to handler
+        prefixComponentHandlers += ComponentHandlerEntry(prefix, null, handler)
     }
 
     // ---- Modal Handlers ----
@@ -333,9 +374,10 @@ public class InteractionsBuilder {
         prefixModalHandlers += prefix to handler
     }
 
-    internal fun build(): InteractionRouter {
+    internal fun build(syncGlobalWhenEmpty: Boolean = true): InteractionRouter {
         val declaration = InteractionDeclaration(
             globalCommands = globalCommands.toList(),
+            syncGlobalScope = syncGlobalWhenEmpty && autoSync,
             guildCommands = guildCommands.mapValues { it.value.toList() }
         )
         return InteractionRouter(
@@ -343,14 +385,16 @@ public class InteractionsBuilder {
             autoSync = autoSync,
             syncOptions = syncOptions,
             commandRoutes = commandRoutes.toMap(),
-            exactComponentHandlers = exactComponentHandlers.toMap(),
-            prefixComponentHandlers = prefixComponentHandlers.sortedByDescending { it.first.length },
+            exactComponentHandlers = exactComponentHandlers.toList(),
+            prefixComponentHandlers = prefixComponentHandlers.sortedByDescending { it.key.length },
             exactModalHandlers = exactModalHandlers.toMap(),
             prefixModalHandlers = prefixModalHandlers.sortedByDescending { it.first.length }
         )
     }
 
     private companion object {
+        private val BUTTON_COMPONENT_TYPES = setOf(ComponentType.BUTTON.code)
+        private val MENU_ACTION_COMPONENT_TYPES = setOf(ComponentType.MENU_ACTION_ITEM.code)
         private val SELECT_MENU_COMPONENT_TYPES = setOf(
             ComponentType.STRING_SELECT.code,
             ComponentType.USER_SELECT.code,
@@ -370,14 +414,20 @@ public class InteractionRouter internal constructor(
     public val autoSync: Boolean,
     public val syncOptions: SyncOptions,
     private val commandRoutes: Map<CommandRouteKey, RegisteredCommandHandler>,
-    private val exactComponentHandlers: Map<String, suspend ComponentContext.() -> Unit>,
-    private val prefixComponentHandlers: List<Pair<String, suspend ComponentContext.() -> Unit>>,
+    private val exactComponentHandlers: List<ComponentHandlerEntry>,
+    private val prefixComponentHandlers: List<ComponentHandlerEntry>,
     private val exactModalHandlers: Map<String, suspend ModalSubmitContext.() -> Unit>,
-    private val prefixModalHandlers: List<Pair<String, suspend ModalSubmitContext.() -> Unit>>
+    private val prefixModalHandlers: List<Pair<String, suspend ModalSubmitContext.() -> Unit>>,
+    private val oneShotModalTtl: Duration = 15.minutes
 ) {
+    private data class OneShotModalEntry(
+        val handler: suspend ModalSubmitContext.() -> Unit,
+        val registeredAt: TimeMark
+    )
+
     private val logger = KotlinLogging.logger {}
     private val modalMutex = Mutex()
-    private val oneShotModals: MutableMap<String, suspend ModalSubmitContext.() -> Unit> = mutableMapOf()
+    private val oneShotModals: MutableMap<String, OneShotModalEntry> = mutableMapOf()
 
     public val hasHandlers: Boolean
         get() = commandRoutes.isNotEmpty() ||
@@ -416,33 +466,40 @@ public class InteractionRouter internal constructor(
         }
     }
 
+    private fun resolveCommandRoute(key: CommandRouteKey, guildId: String?): RegisteredCommandHandler? {
+        if (guildId != null) {
+            commandRoutes[key.copy(guildId = guildId)]?.let { return it }
+        }
+        return commandRoutes[key.copy(guildId = null)]
+    }
+
     private suspend fun handleCommand(interaction: ApplicationCommand, rest: RestClient) {
         when (val data = interaction.data) {
             is ApplicationCommand.ChatData -> {
                 val (key, leafOptions) = extractChatRoute(data.commandName, data.options)
-                val registered = commandRoutes[key] as? RegisteredCommandHandler.Slash ?: run {
+                val registered = resolveCommandRoute(key, interaction.guildId) as? RegisteredCommandHandler.Slash ?: run {
                     logger.debug { "No slash command handler registered for $key" }
                     return
                 }
                 val optionData = OptionInvocationData(leafOptions.associateBy { it.name }, data.resolvedResources)
-                val ctx = SlashCommandContext(interaction, optionData, rest, ::registerOneShotModalSync)
+                val ctx = SlashCommandContext(interaction, optionData, rest, ::registerOneShotModal)
                 registered.handler.invoke(ctx)
             }
             is ApplicationCommand.UserData -> {
                 val key = CommandRouteKey(CommandType.User, data.commandName)
-                val registered = commandRoutes[key] as? RegisteredCommandHandler.UserMenu ?: return
+                val registered = resolveCommandRoute(key, interaction.guildId) as? RegisteredCommandHandler.UserMenu ?: return
                 val targetId = data.targetId ?: return
                 val targetUser = data.convertedUsersRolesChannels?.users?.get(targetId) ?: return
                 val targetMember = data.convertedUsersRolesChannels?.members?.get(targetId)
-                val ctx = UserCommandContext(interaction, targetUser, targetMember, rest, ::registerOneShotModalSync)
+                val ctx = UserCommandContext(interaction, targetUser, targetMember, rest, ::registerOneShotModal)
                 registered.handler.invoke(ctx)
             }
             is ApplicationCommand.MessageData -> {
                 val key = CommandRouteKey(CommandType.Message, data.commandName)
-                val registered = commandRoutes[key] as? RegisteredCommandHandler.MessageMenu ?: return
+                val registered = resolveCommandRoute(key, interaction.guildId) as? RegisteredCommandHandler.MessageMenu ?: return
                 val targetId = data.targetId ?: return
                 val targetMessage = data.convertedUsersRolesChannels?.messages?.get(targetId) ?: return
-                val ctx = MessageCommandContext(interaction, targetMessage, rest, ::registerOneShotModalSync)
+                val ctx = MessageCommandContext(interaction, targetMessage, rest, ::registerOneShotModal)
                 registered.handler.invoke(ctx)
             }
             is ApplicationCommand.PrimaryEntryPointData -> {
@@ -454,7 +511,7 @@ public class InteractionRouter internal constructor(
     private suspend fun handleAutocomplete(interaction: AutocompletePrompt, rest: RestClient) {
         val data = interaction.data ?: return
         val (key, leafOptions) = extractChatRoute(data.name, data.options)
-        val registered = commandRoutes[key] as? RegisteredCommandHandler.Slash ?: return
+        val registered = resolveCommandRoute(key, interaction.guildId) as? RegisteredCommandHandler.Slash ?: return
 
         val focused = findFocusedOption(leafOptions) ?: return
         val autocompleteHandler = registered.autocompleteHandlers[focused.first] ?: return
@@ -471,19 +528,27 @@ public class InteractionRouter internal constructor(
 
     private suspend fun handleComponent(interaction: MessageComponent, rest: RestClient) {
         val customId = interaction.data.customId
-        val handler = exactComponentHandlers[customId]
-            ?: prefixComponentHandlers.firstOrNull { (prefix, _) -> customId.startsWith(prefix) }?.second
+        val componentType = interaction.data.type
+        val handler = exactComponentHandlers.firstOrNull {
+            it.key == customId && (it.componentTypes == null || componentType in it.componentTypes)
+        }?.handler
+            ?: prefixComponentHandlers.firstOrNull {
+                customId.startsWith(it.key) && (it.componentTypes == null || componentType in it.componentTypes)
+            }?.handler
             ?: run {
-                logger.debug { "No component handler registered for customId='$customId'" }
+                logger.debug { "No component handler registered for customId='$customId' (type=$componentType)" }
                 return
             }
-        val ctx = ComponentContext(interaction, rest, ::registerOneShotModalSync)
+        val ctx = ComponentContext(interaction, rest, ::registerOneShotModal)
         handler.invoke(ctx)
     }
 
     private suspend fun handleModal(interaction: ModalSubmit, rest: RestClient) {
         val customId = interaction.data.modalCustomId
-        val oneShot = modalMutex.withLock { oneShotModals.remove(customId) }
+        val oneShot = modalMutex.withLock {
+            pruneExpiredModalsLocked()
+            oneShotModals.remove(customId)?.handler
+        }
         val handler = oneShot
             ?: exactModalHandlers[customId]
             ?: prefixModalHandlers.firstOrNull { (prefix, _) -> customId.startsWith(prefix) }?.second
@@ -491,12 +556,24 @@ public class InteractionRouter internal constructor(
                 logger.debug { "No modal handler registered for customId='$customId'" }
                 return
             }
-        val ctx = ModalSubmitContext(interaction, rest, ::registerOneShotModalSync)
+        val ctx = ModalSubmitContext(interaction, rest, ::registerOneShotModal)
         handler.invoke(ctx)
     }
 
-    private fun registerOneShotModalSync(customId: String, handler: suspend ModalSubmitContext.() -> Unit) {
-        oneShotModals[customId] = handler
+    private suspend fun registerOneShotModal(customId: String, handler: suspend ModalSubmitContext.() -> Unit) {
+        modalMutex.withLock {
+            pruneExpiredModalsLocked()
+            oneShotModals[customId] = OneShotModalEntry(handler, TimeSource.Monotonic.markNow())
+        }
+    }
+
+    private fun pruneExpiredModalsLocked() {
+        val iterator = oneShotModals.entries.iterator()
+        while (iterator.hasNext()) {
+            if (iterator.next().value.registeredAt.elapsedNow() > oneShotModalTtl) {
+                iterator.remove()
+            }
+        }
     }
 
     private fun extractChatRoute(

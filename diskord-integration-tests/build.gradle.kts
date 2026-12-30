@@ -19,17 +19,10 @@ kotlin {
 
         commonTest {
             dependencies {
-                implementation(project(":diskord-models"))
-                implementation(project(":diskord-rest"))
-                implementation(project(":diskord-gateway"))
-                implementation(project(":diskord-util"))
+                implementation(project(":diskord-bot"))
 
                 implementation(libs.kotlin.test.junit5)
                 implementation(libs.kotlinx.coroutines.test)
-                implementation(libs.logging.kotlinLogging)
-                implementation(libs.logging.slf4j.simple)
-                implementation(libs.ktor.client.cio)
-                implementation(libs.ktor.client.websockets)
             }
         }
     }

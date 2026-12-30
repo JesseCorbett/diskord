@@ -2,7 +2,6 @@ import java.net.URI
 
 plugins {
     `maven-publish`
-    signing
 
     alias(libs.plugins.kotlin.multiplatform)
     alias(libs.plugins.kotlin.plugin.serialization)
@@ -16,7 +15,6 @@ version = rootProject.version
 val javadocJar = tasks.register<Jar>("javadocJar") {
     group = "build"
     dependsOn(tasks.named("dokkaGeneratePublicationHtml"))
-    archiveBaseName.set("${project.name}-jvm")
     archiveClassifier.set("javadoc")
     from(dokka.dokkaPublications.html.map { it.outputDirectory })
 }
@@ -48,9 +46,17 @@ kotlin {
         }
     }
 
-    macosArm64("mac")
+    macosArm64("mac") {
+        mavenPublication {
+            artifact(javadocJar)
+        }
+    }
 
-    mingwX64("win")
+    mingwX64("win") {
+        mavenPublication {
+            artifact(javadocJar)
+        }
+    }
 
     metadata {
         mavenPublication {
@@ -142,45 +148,9 @@ publishing {
                 create<HttpHeaderAuthentication>("header")
             }
         }
-
-        maven {
-            name = "ossrhSnapshots"
-            url = uri("https://oss.sonatype.org/content/repositories/snapshots/")
-
-            credentials {
-                username = System.getenv("OSSRH_USERNAME")
-                password = System.getenv("OSSRH_PASSWORD")
-            }
-        }
-
-        maven {
-            name = "ossrhStaging"
-            url = uri("https://oss.sonatype.org/service/local/staging/deploy/maven2/")
-
-            credentials {
-                username = System.getenv("OSSRH_USERNAME")
-                password = System.getenv("OSSRH_PASSWORD")
-            }
-        }
     }
 }
 
 tasks.named<Test>("jvmTest") {
     useJUnitPlatform()
-}
-
-val signingKey = project.findProperty("signingKey") as String?
-val signingPassword = project.findProperty("signingPassword") as String?
-
-signing {
-    if (signingKey != null && signingPassword != null) {
-        useInMemoryPgpKeys(signingKey, signingPassword)
-        publishing.publications.forEach { sign(it) }
-    }
-}
-
-tasks {
-    withType<PublishToMavenRepository>().configureEach {
-        dependsOn("signJvmPublication", "signJsPublication")
-    }
 }
