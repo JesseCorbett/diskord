@@ -609,7 +609,7 @@ public class GuildClient(public val guildId: String, client: RestClient) : RestC
      *
      * @throws com.jessecorbett.diskord.api.exceptions.DiscordException
      */
-    public suspend fun pruneWithResult(days: Int = 7, includeRoles: List<String>? = null, reason: String? = null) {
+    public suspend fun pruneWithoutCount(days: Int = 7, includeRoles: List<String>? = null, reason: String? = null) {
         prune(days, computePruneCount = false, includeRoles = includeRoles, reason = reason)
     }
 
@@ -876,7 +876,7 @@ public class GuildClient(public val guildId: String, client: RestClient) : RestC
                 append("name", sticker.name)
                 append("description", sticker.description)
                 append("tags", sticker.tags)
-                append("file", sticker.file.packet, Headers.build {
+                append("file", sticker.file.readBytesReplayable(), Headers.build {
                     val contentType = sticker.file.contentType
                     if (contentType != null) {
                         append(HttpHeaders.ContentType, contentType)

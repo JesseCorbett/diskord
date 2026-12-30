@@ -1,6 +1,7 @@
 package com.jessecorbett.diskord.api.gateway
 
 import com.jessecorbett.diskord.api.gateway.model.GatewayMessage
+import com.jessecorbett.diskord.api.gateway.model.OpCode
 import com.jessecorbett.diskord.internal.gateway.DEBUG_MODE
 import com.jessecorbett.diskord.internal.gateway.websocketClient
 import com.jessecorbett.diskord.util.StripBlankSWSEHeader
@@ -13,14 +14,27 @@ import io.ktor.client.plugins.websocket.*
 import io.ktor.http.*
 import io.ktor.websocket.*
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ClosedSendChannelException
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.encodeToString
 import kotlin.concurrent.Volatile
+
+/**
+ * Thrown when Discord closes a Gateway connection with a fatal, non-reconnectable close code
+ * (such as `AUTHENTICATION_FAILED` or `DISALLOWED_INTENTS`).
+ */
+public class GatewayFatalCloseException(
+    public val closeCode: WebSocketCloseCode,
+    public val closeReason: String? = null
+) : Exception(
+    "Gateway closed with non-reconnectable close code $closeCode (${closeCode.code})" +
+        (closeReason?.takeIf { it.isNotEmpty() }?.let { ": $it" } ?: "")
+)
 
 internal interface GatewaySocket {
     val running: Boolean
@@ -51,7 +65,13 @@ internal class SocketManager(
     private var session: WebSocketSession? = null
 
     @Volatile
-    private var outgoingMessages: Channel<GatewayMessage>? = null
+    private var controlOutgoing: Channel<GatewayMessage>? = null
+
+    @Volatile
+    private var normalOutgoing: Channel<GatewayMessage>? = null
+
+    @Volatile
+    private var closeSignal: CompletableDeferred<Unit> = CompletableDeferred()
 
     @Volatile
     override var running: Boolean = false
@@ -72,24 +92,39 @@ internal class SocketManager(
 
     override suspend fun open() {
         running = true
-        while (running) {
-            initializeNewConnection()
-            if (running) {
-                val delayMs = minOf(1000L * (1 shl minOf(reconnectAttempts, 5)), 30000L)
-                reconnectAttempts++
-                logger.info { "Socket connection has closed, reconnecting in ${delayMs}ms (attempt $reconnectAttempts)" }
-                delay(delayMs)
-            } else {
-                reconnectAttempts = 0
+        closeSignal = CompletableDeferred()
+        var fatalClose: GatewayFatalCloseException? = null
+        try {
+            while (running) {
+                fatalClose = initializeNewConnection()
+                if (fatalClose != null) {
+                    running = false
+                    break
+                }
+                if (running) {
+                    val delayMs = minOf(1000L * (1 shl minOf(reconnectAttempts, 5)), 30000L)
+                    reconnectAttempts++
+                    logger.info { "Socket connection has closed, reconnecting in ${delayMs}ms (attempt $reconnectAttempts)" }
+                    withTimeoutOrNull(delayMs) { closeSignal.await() }
+                } else {
+                    reconnectAttempts = 0
+                }
             }
+        } finally {
+            running = false
+            socketClient.close()
         }
+        fatalClose?.let { throw it }
     }
 
     override suspend fun close() {
         running = false
+        closeSignal.complete(Unit)
         session?.close(CloseReason(WebSocketCloseCode.NORMAL_CLOSURE.code, "The bot requested the connection close"))
-        outgoingMessages?.close()
-        outgoingMessages = null
+        controlOutgoing?.close()
+        controlOutgoing = null
+        normalOutgoing?.close()
+        normalOutgoing = null
         socketClient.close()
     }
 
@@ -108,7 +143,7 @@ internal class SocketManager(
     }
 
     override suspend fun send(gatewayMessage: GatewayMessage) {
-        val channel = outgoingMessages
+        val channel = if (isControlFrame(gatewayMessage.opCode)) controlOutgoing else normalOutgoing
         if (channel == null) {
             logger.debug { "Dropping outgoing OpCode ${gatewayMessage.opCode} because no active socket channel is open" }
             return
@@ -120,12 +155,15 @@ internal class SocketManager(
         }
     }
 
-    private suspend fun initializeNewConnection() {
+    private suspend fun initializeNewConnection(): GatewayFatalCloseException? {
         var closeCode: WebSocketCloseCode? = null
         var rawCloseCode: Short? = null
         var failure: Throwable? = null
-        val connectionOutgoing = Channel<GatewayMessage>(Channel.BUFFERED)
-        outgoingMessages = connectionOutgoing
+        var fatalClose: GatewayFatalCloseException? = null
+        val connectionControl = Channel<GatewayMessage>(Channel.BUFFERED)
+        val connectionNormal = Channel<GatewayMessage>(Channel.BUFFERED)
+        controlOutgoing = connectionControl
+        normalOutgoing = connectionNormal
 
         try {
             coroutineScope {
@@ -139,8 +177,14 @@ internal class SocketManager(
                     logger.debug { "Starting incoming loop" }
 
                     val sendRateLimiter = GatewaySendRateLimiter()
-                    val senderJob = launch {
-                        for (message in connectionOutgoing) {
+                    val controlSenderJob = launch {
+                        for (message in connectionControl) {
+                            sendRateLimiter.acquire(message.opCode)
+                            send(defaultJson.encodeToString(message))
+                        }
+                    }
+                    val normalSenderJob = launch {
+                        for (message in connectionNormal) {
                             sendRateLimiter.acquire(message.opCode)
                             send(defaultJson.encodeToString(message))
                         }
@@ -167,7 +211,8 @@ internal class SocketManager(
                             }
                         }
                     } finally {
-                        senderJob.cancel()
+                        controlSenderJob.cancel()
+                        normalSenderJob.cancel()
                     }
                     logger.info { "Exited the incoming loop" }
 
@@ -187,6 +232,7 @@ internal class SocketManager(
                         if (closeCode?.isReconnectable == false) {
                             logger.error { "Fatal close code received: $closeCode (code=${closeReason.code}). Halting reconnection loop." }
                             running = false
+                            fatalClose = GatewayFatalCloseException(closeCode!!, closeReason.message)
                         }
                     }
                 }
@@ -201,9 +247,13 @@ internal class SocketManager(
                 resetToInitialUrl()
             }
         } finally {
-            connectionOutgoing.close()
-            if (outgoingMessages === connectionOutgoing) {
-                outgoingMessages = null
+            connectionControl.close()
+            connectionNormal.close()
+            if (controlOutgoing === connectionControl) {
+                controlOutgoing = null
+            }
+            if (normalOutgoing === connectionNormal) {
+                normalOutgoing = null
             }
             session?.cancel()
             session = null
@@ -214,6 +264,7 @@ internal class SocketManager(
                 logger.info { "Socket connection has closed" }
             }
         }
+        return fatalClose
     }
 
     private fun buildWSClient(): HttpClient {
@@ -232,6 +283,9 @@ internal class SocketManager(
 
     internal companion object {
         internal const val RESUME_CLOSE_CODE: Short = 4000
+
+        internal fun isControlFrame(opCode: OpCode): Boolean =
+            opCode == OpCode.HEARTBEAT || opCode == OpCode.IDENTIFY || opCode == OpCode.RESUME
 
         internal fun buildGatewayUrl(rawUrl: String): Url {
             val trimmed = rawUrl.trim()

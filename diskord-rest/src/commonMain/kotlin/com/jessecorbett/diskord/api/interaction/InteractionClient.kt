@@ -37,7 +37,7 @@ public class InteractionClient(
                 append(HttpHeaders.ContentType, "application/json")
             })
             files.forEachIndexed { index, file ->
-                append("files[$index]", file.packet, Headers.build {
+                append("files[$index]", file.readBytesReplayable(), Headers.build {
                     file.contentType?.let { append(HttpHeaders.ContentType, it) }
                     append(
                         HttpHeaders.ContentDisposition,
@@ -224,10 +224,15 @@ public class InteractionClient(
      * @param message The followup message payload.
      * @return The created [Message].
      */
-    public suspend fun createFollowupMessage(message: CreateWebhookMessage): Message {
+    public suspend fun createFollowupMessage(
+        message: CreateWebhookMessage,
+        threadId: String? = null,
+        withComponents: Boolean = false
+    ): Message {
+        val query = buildQuery(threadId = threadId, withComponents = withComponents)
         return POST(
             majorPath = "/webhooks/$applicationId",
-            minorPath = "/$interactionToken",
+            minorPath = "/$interactionToken$query",
             rateKey = "/webhooks/$applicationId",
             omitNulls = true
         ) {
@@ -238,11 +243,17 @@ public class InteractionClient(
     /**
      * Creates a followup message for an Interaction with file attachments using `multipart/form-data`.
      */
-    public suspend fun createFollowupMessage(message: CreateWebhookMessage, files: List<FileData>): Message {
+    public suspend fun createFollowupMessage(
+        message: CreateWebhookMessage,
+        files: List<FileData>,
+        threadId: String? = null,
+        withComponents: Boolean = false
+    ): Message {
+        val query = buildQuery(threadId = threadId, withComponents = withComponents)
         val payloadJson = omitNullsJson.encodeToString(CreateWebhookMessage.serializer(), message)
         return POST(
             majorPath = "/webhooks/$applicationId",
-            minorPath = "/$interactionToken",
+            minorPath = "/$interactionToken$query",
             rateKey = "/webhooks/$applicationId"
         ) {
             setBody(buildMultipartBody(payloadJson, files))
@@ -252,8 +263,12 @@ public class InteractionClient(
     /**
      * Creates a followup message for an Interaction with a single file attachment.
      */
-    public suspend fun createFollowupMessage(message: CreateWebhookMessage, file: FileData): Message =
-        createFollowupMessage(message, listOf(file))
+    public suspend fun createFollowupMessage(
+        message: CreateWebhookMessage,
+        file: FileData,
+        threadId: String? = null,
+        withComponents: Boolean = false
+    ): Message = createFollowupMessage(message, listOf(file), threadId, withComponents)
 
     /**
      * Returns a followup message for an Interaction.

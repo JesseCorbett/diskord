@@ -106,6 +106,7 @@ public data class TextSelectMenu(
 public data class TextInput(
     @SerialName("custom_id") public val customId: String,
     @SerialName("label") public val label: String? = null,
+    @EncodeDefault(EncodeDefault.Mode.ALWAYS)
     @SerialName("style") public val style: TextInputStyle = TextInputStyle.Short,
     @SerialName("placeholder") public val placeholder: String? = null,
     @SerialName("min_length") public val minLength: Int? = null,
@@ -481,6 +482,7 @@ public class MenuActionItemStyleSerializer : CodeEnumSerializer<MenuActionItemSt
 public data class MenuActionItem(
     @SerialName("custom_id") public val customId: String? = null,
     @SerialName("label") public val label: String,
+    @EncodeDefault(EncodeDefault.Mode.ALWAYS)
     @SerialName("style") public val style: MenuActionItemStyle = MenuActionItemStyle.DEFAULT,
     @SerialName("description") public val description: String? = null,
     @SerialName("url") public val url: String? = null,

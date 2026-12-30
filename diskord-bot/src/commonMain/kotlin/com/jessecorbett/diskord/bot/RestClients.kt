@@ -91,3 +91,24 @@ public suspend fun ChannelClient.sendReply(
         createMessage(payload, files)
     }
 }
+
+/**
+ * Edits [messageId] in this channel with a Components V2 text message.
+ */
+public suspend fun ChannelClient.editMessage(messageId: String, content: String): Message =
+    editMessage(messageId) { text(content) }
+
+/**
+ * Edits [messageId] in this channel using [MessageBuilder], automatically using multipart upload
+ * when [MessageBuilder.attachments] are present.
+ */
+public suspend fun ChannelClient.editMessage(messageId: String, block: MessageBuilder.() -> Unit): Message {
+    val builder = MessageBuilder().apply(block)
+    val payload = builder.toMessageEdit()
+    val files = builder.attachments
+    return if (files.isEmpty()) {
+        editMessage(messageId, payload)
+    } else {
+        editMessage(messageId, payload, files)
+    }
+}

@@ -3,6 +3,9 @@ package com.jessecorbett.diskord.bot.message
 import com.jessecorbett.diskord.DiskordDsl
 import com.jessecorbett.diskord.api.channel.AllowedMentions
 import com.jessecorbett.diskord.api.channel.CreateMessage
+import com.jessecorbett.diskord.api.channel.CreatePoll
+import com.jessecorbett.diskord.api.channel.MessageEdit
+import com.jessecorbett.diskord.api.channel.PollAnswerRequest
 import com.jessecorbett.diskord.api.common.ActionRow
 import com.jessecorbett.diskord.api.common.Button
 import com.jessecorbett.diskord.api.common.ButtonStyle
@@ -29,6 +32,7 @@ import com.jessecorbett.diskord.api.common.MessageComponent
 import com.jessecorbett.diskord.api.common.OverflowMenu
 import com.jessecorbett.diskord.api.common.OverflowMenuGroup
 import com.jessecorbett.diskord.api.common.PartialEmoji
+import com.jessecorbett.diskord.api.common.PollMedia
 import com.jessecorbett.diskord.api.common.RadioGroup
 import com.jessecorbett.diskord.api.common.RadioGroupOption
 import com.jessecorbett.diskord.api.common.RoleSelectMenu
@@ -108,9 +112,30 @@ public open class ComponentLayoutBuilder {
  * [collapsible]).
  */
 @DiskordDsl
+public class PollBuilder(
+    public var question: String,
+    public var durationHours: Int = 24,
+    public var allowMultiselect: Boolean = false
+) {
+    private val answers: MutableList<PollAnswerRequest> = mutableListOf()
+
+    public fun answer(text: String, emoji: PartialEmoji? = null) {
+        answers += PollAnswerRequest(PollMedia(text = text, emoji = emoji))
+    }
+
+    public fun build(): CreatePoll = CreatePoll(
+        question = PollMedia(text = question),
+        answers = answers.toList(),
+        durationHours = durationHours,
+        allowMultiselect = allowMultiselect
+    )
+}
+
+@DiskordDsl
 public class MessageBuilder : ComponentLayoutBuilder() {
     public var allowedMentions: AllowedMentions? = null
     public var flags: InteractionCommandCallbackDataFlags = InteractionCommandCallbackDataFlags.IS_COMPONENTS_V2
+    public var poll: CreatePoll? = null
 
     private val attachedFiles: MutableList<FileData> = mutableListOf()
 
@@ -167,10 +192,20 @@ public class MessageBuilder : ComponentLayoutBuilder() {
         items += ContainerBuilder(accentColor, spoiler, id).apply(block).build()
     }
 
+    public fun poll(
+        question: String,
+        durationHours: Int = 24,
+        allowMultiselect: Boolean = false,
+        block: PollBuilder.() -> Unit
+    ) {
+        poll = PollBuilder(question, durationHours, allowMultiselect).apply(block).build()
+    }
+
     public fun toCallbackData(): ChannelMessageWithSource.Data = ChannelMessageWithSource.Data(
         allowedMentions = allowedMentions,
         flags = effectiveFlags,
-        components = buildComponents()
+        components = buildComponents(),
+        poll = poll
     )
 
     public fun toUpdateData(): UpdateMessage.Data = UpdateMessage.Data(
@@ -182,18 +217,27 @@ public class MessageBuilder : ComponentLayoutBuilder() {
     public fun toPatchWebhookMessage(): PatchWebhookMessage = PatchWebhookMessage(
         allowedMentions = allowedMentions,
         components = buildComponents(),
-        flags = effectiveFlags
+        flags = effectiveFlags,
+        poll = poll
     )
 
     public fun toFollowUpMessage(): CreateWebhookMessage = CreateWebhookMessage(
         allowedMentions = allowedMentions ?: AllowedMentions.ALL,
         components = buildComponents(),
-        flags = effectiveFlags
+        flags = effectiveFlags,
+        poll = poll
     )
 
     public fun toCreateMessage(): CreateMessage = CreateMessage(
         allowedMentions = allowedMentions ?: AllowedMentions.ALL,
         messageComponents = buildComponents(),
+        flags = effectiveFlags.value,
+        poll = poll
+    )
+
+    public fun toMessageEdit(): MessageEdit = MessageEdit(
+        allowedMentions = allowedMentions,
+        components = buildComponents(),
         flags = effectiveFlags.value
     )
 }

@@ -2,14 +2,19 @@ package com.jessecorbett.diskord.util
 
 import com.jessecorbett.diskord.api.channel.*
 import com.jessecorbett.diskord.api.common.*
+import com.jessecorbett.diskord.api.common.audit.AuditLogActionType
+import com.jessecorbett.diskord.api.common.audit.AuditLogEntry
 import com.jessecorbett.diskord.api.global.GlobalClient
 import com.jessecorbett.diskord.api.global.PartialGuild
+import com.jessecorbett.diskord.api.guild.Ban
 import com.jessecorbett.diskord.api.guild.GuildClient
 import com.jessecorbett.diskord.api.guild.PatchGuildMember
 import com.jessecorbett.diskord.api.guild.PatchGuildMemberNickname
 import com.jessecorbett.diskord.api.interaction.InteractionClient
 import com.jessecorbett.diskord.api.interaction.callback.ChannelMessageWithSource
 import com.jessecorbett.diskord.api.interaction.callback.InteractionCommandCallbackDataFlags
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 
 /*
  * Primitive extensions
@@ -72,7 +77,39 @@ public fun String.withMultiLineCode(): String = "```$this```"
  *
  * @return This string wrapped with Markdown formatting.
  */
-public fun String.withMultiLineCode(language: String): String = "```$language $this```"
+public fun String.withMultiLineCode(language: String): String = "```$language\n$this\n```"
+
+/**
+ * Wraps each line of this string as a Markdown single-line quote (`> ...`).
+ */
+public fun String.withQuote(): String = lineSequence().joinToString("\n") { "> $it" }
+
+/**
+ * Prefixes this string as a Markdown block quote (`>>> ...`).
+ */
+public fun String.withBlockQuote(): String = ">>> $this"
+
+/**
+ * Formats this string as Discord subtext (`-# ...`).
+ */
+public fun String.withSubtext(): String = "-# $this"
+
+/**
+ * Formats this string as a Markdown masked link (`[label](url)`).
+ */
+public fun String.toMaskedLink(url: String): String = "[$this]($url)"
+
+/**
+ * Formats a Discord clickable slash command mention (`</name:id>`).
+ */
+public fun toSlashCommandMention(name: String, commandId: String): String = "</$name:$commandId>"
+
+private val MARKDOWN_ESCAPE_REGEX = Regex("""([\\*_~`|>#\[\]()-])""")
+
+/**
+ * Escapes Discord Markdown control characters in this string so it renders literally.
+ */
+public fun String.escapeMarkdown(): String = MARKDOWN_ESCAPE_REGEX.replace(this) { "\\${it.value}" }
 
 /*
  * Message extensions
@@ -109,6 +146,12 @@ public val Message.authorId: String
 public val Message.words: List<String>
     get() = content.split(" ")
 
+/**
+ * Direct Discord jump URL to this message (`https://discord.com/channels/{guildId|@me}/{channelId}/{id}`).
+ */
+public val Message.jumpUrl: String
+    get() = "https://discord.com/channels/${guildId ?: "@me"}/$channelId/$id"
+
 
 /*
  * User extensions
@@ -135,6 +178,18 @@ public val User.mention: String
 public val User.hasCustomAvatar: Boolean
     get() = avatarHash != null
 
+/**
+ * The user's display name if set, otherwise their username.
+ */
+public val User.effectiveName: String
+    get() = displayName ?: username
+
+/**
+ * The member's server nickname if set, otherwise their global display name or username.
+ */
+public val GuildMember.effectiveName: String?
+    get() = nickname ?: user?.effectiveName
+
 
 /*
  * Role extensions
@@ -159,12 +214,15 @@ public val Role.mention: String
  * Channel extensions
  */
 /**
- * Convenience method to turn a channel into a formatted mention for chat.
- *
- * @return the channel in chat mention format.
+ * Convenience method to turn a channel ID into a formatted mention for chat (`<#id>`).
  */
-public val GuildText.mention: String
-    get() = "#$name"
+public fun String.toChannelMention(): String = "<#$this>"
+
+/**
+ * Convenience method to turn any [Channel] into a formatted mention for chat (`<#id>`).
+ */
+public val Channel.mention: String
+    get() = id.toChannelMention()
 
 
 /*
@@ -503,6 +561,79 @@ public suspend fun GlobalClient.getAllGuilds(): List<PartialGuild> {
     } while (last.size == 200)
 
     return total
+}
+
+/**
+ * Lazily paginates messages backwards in a channel starting before [before] (or from the latest message).
+ */
+public fun ChannelClient.getMessagesFlow(before: String? = null, pageSize: Int = 100): Flow<Message> = flow {
+    val limit = pageSize.coerceIn(1, 100)
+    var cursor = before
+    while (true) {
+        val page = if (cursor == null) {
+            getMessages(limit)
+        } else {
+            getMessagesBefore(limit, cursor)
+        }
+        for (message in page) {
+            emit(message)
+        }
+        if (page.size < limit) break
+        cursor = page.last().id
+    }
+}
+
+/**
+ * Lazily paginates all members of a guild.
+ */
+public fun GuildClient.getMembersFlow(after: String = "0", pageSize: Int = 1000): Flow<GuildMember> = flow {
+    val limit = pageSize.coerceIn(1, 1000)
+    var cursor = after
+    while (true) {
+        val page = getMembers(limit = limit, afterMember = cursor)
+        for (member in page) {
+            emit(member)
+        }
+        if (page.size < limit) break
+        cursor = page.lastOrNull()?.user?.id ?: break
+    }
+}
+
+/**
+ * Lazily paginates all bans of a guild.
+ */
+public fun GuildClient.getBansFlow(after: String? = null, pageSize: Int = 1000): Flow<Ban> = flow {
+    val limit = pageSize.coerceIn(1, 1000)
+    var cursor = after
+    while (true) {
+        val page = getBans(limit = limit, after = cursor)
+        for (ban in page) {
+            emit(ban)
+        }
+        if (page.size < limit) break
+        cursor = page.lastOrNull()?.user?.id ?: break
+    }
+}
+
+/**
+ * Lazily paginates audit log entries of a guild going backwards from [before].
+ */
+public fun GuildClient.getAuditLogEntriesFlow(
+    userId: String? = null,
+    actionType: AuditLogActionType? = null,
+    before: String? = null,
+    pageSize: Int = 100
+): Flow<AuditLogEntry> = flow {
+    val limit = pageSize.coerceIn(1, 100)
+    var cursor = before
+    while (true) {
+        val page = getAuditLog(userId = userId, actionType = actionType, before = cursor, limit = limit).entries
+        for (entry in page) {
+            emit(entry)
+        }
+        if (page.size < limit) break
+        cursor = page.last().id
+    }
 }
 
 /**

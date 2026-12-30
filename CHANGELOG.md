@@ -1,18 +1,20 @@
 # Changelog
 
-## [6.0.0] - Unreleased
+## [6.0.0] - 2026-12-29
 
 ### !! Breaking Changes !!
-This is a major architectural release with new modular artifacts, a rewritten `diskord-bot` DSL, a `SharedFlow`-based gateway event pipeline, and removal of all legacy/deprecated APIs.
+This is a major architectural release with new modular artifacts, a rewritten `diskord-bot` DSL (Components V2 only), a `SharedFlow`-based gateway event pipeline, and removal of all legacy/deprecated APIs.
 
 ### Added
 - Split library into focused multiplatform artifacts: `diskord-models`, `diskord-rest`, `diskord-gateway`, `diskord-util`, and `diskord-bot`
 - Expanded multiplatform targets: JVM, JS (Node.js & Browser), WasmJS (Node.js & Browser), macOS (`macosArm64`), Linux (`linuxX64` & `linuxArm64`), and Windows (`mingwX64`) across all modules, plus WasmWasi (`wasmWasi`) on `diskord-models`
 - Unified filesystem helpers (`Path.toFileData`, `Path.toByteArray`, `Path.toBase64`, `ChannelClient.sendFile`) in `diskord-util` `commonMain` using `kotlinx-io`
-- Rewritten `diskord-bot` DSL with `bot()` / `buildBot()`, lazily-deserialized `SharedFlow` event streams (`BotEvents`) with automatic `GatewayIntent` inference, and typed interactions/options/autocomplete/components/modals DSL (`InteractionRouter`)
+- Rewritten `diskord-bot` DSL with `bot()` / `buildBot()`, lazily-deserialized `SharedFlow` event streams (`BotEvents`) with automatic `GatewayIntent` inference, pure Components V2 `MessageBuilder` / `ModalBuilder` (including polls), `RestClients`, and typed interactions/options/autocomplete/components/modals DSL (`InteractionRouter`)
 - `InteractionRegistrar` and multi-scope command synchronization DSL in `diskord-util`
-- Expanded Discord API v10 coverage across models, REST clients, and gateway events (Components V2, soundboard, lobbies, subscriptions & entitlements, polls, auto-moderation, application emojis & identities, voice channel status & effects, and more)
-- `AutoGateway` shard staggering respecting `session_start_limit.max_concurrency`
+- Expanded Discord API v10 coverage across models, REST clients, and gateway events (Components V2, Webhook Event payload models, soundboard, lobbies, subscriptions & entitlements, polls, auto-moderation, application emojis & identities, voice channel status & effects, and more)
+- `AutoGateway` shard staggering respecting `session_start_limit.max_concurrency`, shard-targeted gateway helpers (`requestGuildMembers`, `updateVoiceState`, `requestSoundboardSounds`, `requestChannelInfo`), and client-side Gateway outbound rate limiting (120 events / 60s with non-blocking control-frame priority)
+- Expanded CDN utilities (AVIF + animated WebP/AVIF, banners, avatar decorations, role icons, stickers, soundboard sounds, scheduled event covers), snowflake utilities (`snowflakeTimestamp`, `toSnowflake`, `shardIdForGuild`), and pagination `Flow` helpers (`getMessagesFlow`, `getMembersFlow`, `getBansFlow`, `getAuditLogEntriesFlow`)
+- Added `UNIMPLEMENTED.md`, `RELEASE.md`, and `AGENTS.md` documentation
 
 ### Changed
 - Replaced `EventDispatcher` in `diskord-gateway` with a single FIFO-ordered `SharedFlow<GatewayDispatchEvent>` on `GatewaySession` and `AutoGateway`
@@ -25,8 +27,9 @@ This is a major architectural release with new modular artifacts, a rewritten `d
 - Removed all previously deprecated and Discord API v10-removed models, fields, enum values, and client methods (including `WebhookSubmission`, legacy `CreateGuild`/`CreateGroupDM`/`deleteGuild`/`getDMs`, `getPinnedMessages`, `GatewayIntent.GUILD_BANS`/`GUILD_EMOJIS`, `Permission.MANAGE_EMOJIS`, `PremiumRequired`, and legacy `setStatus(..., Int?)` / `toFileData` overloads)
 
 ### Fixed
-- Guild-scoped command comparison in `InteractionRegistrar` now ignores global-only fields (`dm_permission`, `integration_types`, `contexts`) so guild commands with `allowedInDms = false` do not re-register on every startup
-- Fixed `computePermissions` in `diskord-util` to combine `@everyone` and member role permissions and apply channel overwrites in Discord's layered precedence order
+- Guild-scoped command comparison in `InteractionRegistrar` now ignores global-only fields (`dm_permission`, `integration_types`, `contexts`) and read-only option localizations so commands do not re-register on every startup
+- Fixed `computePermissions` in `diskord-util` and `Permissions.contains(Permissions)` to properly honor `ADMINISTRATOR` and apply channel overwrites in Discord's layered precedence order
+- Fixed `TextInput.style` and `MenuActionItem.style` serialization under `omitNullsJson`, lenient numeric autocomplete parsing, replayable multipart `FileData` on HTTP 429 retries, per-user one-shot modal isolation, `User.gifAvatar` double `a_` prefix, `Channel.mention`, and `String.withMultiLineCode(language)`
 - Removed stray debug `println` in `InteractionClient.messageResponse`
 
 ## [5.5.1] - 2025-04-12

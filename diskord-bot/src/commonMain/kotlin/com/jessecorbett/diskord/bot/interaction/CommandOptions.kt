@@ -96,11 +96,13 @@ public interface OptionAwareContext {
 public class StringOptionConfig {
     public var minLength: Int? = null
     public var maxLength: Int? = null
+    public var localizedNames: Map<String, String> = emptyMap()
+    public var localizedDescriptions: Map<String, String> = emptyMap()
     internal val choices: MutableList<CommandOption.CommandOptionChoice> = mutableListOf()
     internal var autocompleteHandler: (suspend AutocompleteContext<String>.() -> Unit)? = null
 
-    public fun choice(name: String, value: String = name) {
-        choices += CommandOption.CommandOptionChoice(name = name, value = JsonPrimitive(value))
+    public fun choice(name: String, value: String = name, localizedNames: Map<String, String> = emptyMap()) {
+        choices += CommandOption.CommandOptionChoice(name = name, value = JsonPrimitive(value), localizedNames = localizedNames)
     }
 
     @OverloadResolutionByLambdaReturnType
@@ -142,11 +144,13 @@ public class StringOptionConfig {
 public class IntegerOptionConfig {
     public var minValue: Long? = null
     public var maxValue: Long? = null
+    public var localizedNames: Map<String, String> = emptyMap()
+    public var localizedDescriptions: Map<String, String> = emptyMap()
     internal val choices: MutableList<CommandOption.CommandOptionChoice> = mutableListOf()
     internal var autocompleteHandler: (suspend AutocompleteContext<Long>.() -> Unit)? = null
 
-    public fun choice(name: String, value: Long) {
-        choices += CommandOption.CommandOptionChoice(name = name, value = JsonPrimitive(value))
+    public fun choice(name: String, value: Long, localizedNames: Map<String, String> = emptyMap()) {
+        choices += CommandOption.CommandOptionChoice(name = name, value = JsonPrimitive(value), localizedNames = localizedNames)
     }
 
     @OverloadResolutionByLambdaReturnType
@@ -188,11 +192,13 @@ public class IntegerOptionConfig {
 public class NumberOptionConfig {
     public var minValue: Double? = null
     public var maxValue: Double? = null
+    public var localizedNames: Map<String, String> = emptyMap()
+    public var localizedDescriptions: Map<String, String> = emptyMap()
     internal val choices: MutableList<CommandOption.CommandOptionChoice> = mutableListOf()
     internal var autocompleteHandler: (suspend AutocompleteContext<Double>.() -> Unit)? = null
 
-    public fun choice(name: String, value: Double) {
-        choices += CommandOption.CommandOptionChoice(name = name, value = JsonPrimitive(value))
+    public fun choice(name: String, value: Double, localizedNames: Map<String, String> = emptyMap()) {
+        choices += CommandOption.CommandOptionChoice(name = name, value = JsonPrimitive(value), localizedNames = localizedNames)
     }
 
     @OverloadResolutionByLambdaReturnType
@@ -231,6 +237,8 @@ public class NumberOptionConfig {
 
 @DiskordDsl
 public class ChannelOptionConfig {
+    public var localizedNames: Map<String, String> = emptyMap()
+    public var localizedDescriptions: Map<String, String> = emptyMap()
     internal val channelTypes: MutableList<ChannelType> = mutableListOf()
 
     public fun types(vararg types: ChannelType) {
@@ -240,6 +248,8 @@ public class ChannelOptionConfig {
 
 @DiskordDsl
 public class AttachmentOptionConfig {
+    public var localizedNames: Map<String, String> = emptyMap()
+    public var localizedDescriptions: Map<String, String> = emptyMap()
     internal val fileTypes: MutableList<String> = mutableListOf()
 
     public fun fileTypes(vararg types: String) {
@@ -284,7 +294,9 @@ public abstract class OptionDeclaringBuilder {
         declaredOptions += CommandOption.fromOption(
             CommandOption.StringOption(
                 name = name,
+                localizedNames = cfg.localizedNames,
                 description = description,
+                localizedDescriptions = cfg.localizedDescriptions,
                 required = required,
                 choices = cfg.choices.toList(),
                 autocomplete = cfg.autocompleteHandler != null,
@@ -327,7 +339,9 @@ public abstract class OptionDeclaringBuilder {
         declaredOptions += CommandOption.fromOption(
             CommandOption.IntegerOption(
                 name = name,
+                localizedNames = cfg.localizedNames,
                 description = description,
+                localizedDescriptions = cfg.localizedDescriptions,
                 required = required,
                 choices = cfg.choices.toList(),
                 autocomplete = cfg.autocompleteHandler != null,
@@ -370,7 +384,9 @@ public abstract class OptionDeclaringBuilder {
         declaredOptions += CommandOption.fromOption(
             CommandOption.NumberOption(
                 name = name,
+                localizedNames = cfg.localizedNames,
                 description = description,
+                localizedDescriptions = cfg.localizedDescriptions,
                 required = required,
                 choices = cfg.choices.toList(),
                 autocomplete = cfg.autocompleteHandler != null,
@@ -433,7 +449,9 @@ public abstract class OptionDeclaringBuilder {
         declaredOptions += CommandOption.fromOption(
             CommandOption.ChannelOption(
                 name = name,
+                localizedNames = cfg.localizedNames,
                 description = description,
+                localizedDescriptions = cfg.localizedDescriptions,
                 required = true,
                 channelTypes = cfg.channelTypes.toList()
             )
@@ -456,7 +474,9 @@ public abstract class OptionDeclaringBuilder {
         declaredOptions += CommandOption.fromOption(
             CommandOption.ChannelOption(
                 name = name,
+                localizedNames = cfg.localizedNames,
                 description = description,
+                localizedDescriptions = cfg.localizedDescriptions,
                 required = false,
                 channelTypes = cfg.channelTypes.toList()
             )
@@ -522,7 +542,9 @@ public abstract class OptionDeclaringBuilder {
         declaredOptions += CommandOption.fromOption(
             CommandOption.AttachmentOption(
                 name = name,
+                localizedNames = cfg.localizedNames,
                 description = description,
+                localizedDescriptions = cfg.localizedDescriptions,
                 required = true,
                 fileTypes = cfg.fileTypes.takeIf { it.isNotEmpty() }
             )
@@ -545,7 +567,9 @@ public abstract class OptionDeclaringBuilder {
         declaredOptions += CommandOption.fromOption(
             CommandOption.AttachmentOption(
                 name = name,
+                localizedNames = cfg.localizedNames,
                 description = description,
+                localizedDescriptions = cfg.localizedDescriptions,
                 required = false,
                 fileTypes = cfg.fileTypes.takeIf { it.isNotEmpty() }
             )

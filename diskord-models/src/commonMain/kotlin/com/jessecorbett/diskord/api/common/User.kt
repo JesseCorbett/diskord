@@ -11,7 +11,7 @@ public data class User(
     @SerialName("username") val username: String,
     @SerialName("discriminator") val discriminator: String,
     @SerialName("global_name") val displayName: String? = null,
-    @SerialName("avatar") val avatarHash: String?,
+    @SerialName("avatar") val avatarHash: String? = null,
     @SerialName("bot") val isBot: Boolean? = null,
     @SerialName("system") val isSystem: Boolean? = null,
     @SerialName("mfa_enabled") val twoFactorAuthEnabled: Boolean? = null,

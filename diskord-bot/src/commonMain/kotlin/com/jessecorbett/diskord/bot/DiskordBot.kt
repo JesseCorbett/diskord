@@ -6,6 +6,11 @@ import com.jessecorbett.diskord.api.application.ApplicationClient
 import com.jessecorbett.diskord.api.common.UserStatus
 import com.jessecorbett.diskord.api.gateway.GatewayDispatchEvent
 import com.jessecorbett.diskord.api.gateway.GatewaySession
+import com.jessecorbett.diskord.api.gateway.commands.RequestChannelInfo
+import com.jessecorbett.diskord.api.gateway.commands.RequestGuildMembers
+import com.jessecorbett.diskord.api.gateway.commands.RequestSoundboardSounds
+import com.jessecorbett.diskord.api.gateway.commands.UpdateStatus
+import com.jessecorbett.diskord.api.gateway.commands.UpdateVoiceState
 import com.jessecorbett.diskord.api.gateway.model.GatewayIntent
 import com.jessecorbett.diskord.api.gateway.model.GatewayIntents
 import com.jessecorbett.diskord.api.gateway.model.UserStatusActivity
@@ -13,7 +18,6 @@ import com.jessecorbett.diskord.api.interaction.CommandClient
 import com.jessecorbett.diskord.bot.events.BotEvents
 import com.jessecorbett.diskord.bot.interaction.InteractionRouter
 import com.jessecorbett.diskord.bot.interaction.InteractionsBuilder
-import com.jessecorbett.diskord.internal.client.DefaultRestClient
 import com.jessecorbett.diskord.internal.client.RestClient
 import com.jessecorbett.diskord.util.interaction.InteractionRegistrar
 import io.github.oshai.kotlinlogging.KotlinLogging
@@ -75,6 +79,11 @@ public class BotBuilder internal constructor(private val token: String) {
      * Dispatcher used for bot coroutines and gateway sessions.
      */
     public var dispatcher: CoroutineDispatcher = Dispatchers.Default
+
+    /**
+     * Optional initial presence sent in the Gateway `IDENTIFY` payload on connect.
+     */
+    public var initialPresence: UpdateStatus? = null
 
     private val eventConfigBlocks: MutableList<BotEvents.() -> Unit> = mutableListOf()
     private val interactionsBuilder = InteractionsBuilder()
@@ -139,7 +148,8 @@ public class BotBuilder internal constructor(private val token: String) {
                 intents = effectiveIntents,
                 restClient = rest,
                 eventSink = sink,
-                sessionDispatcher = dispatcher
+                sessionDispatcher = dispatcher,
+                initialPresence = initialPresence
             )
         }
 
@@ -226,9 +236,14 @@ public class DiskordBot internal constructor(
         events.stop()
         botScope.cancel()
         if (ownsRestClient) {
-            (rest as? DefaultRestClient)?.close()
+            rest.close()
         }
     }
+
+    public val shardCount: Int
+        get() = gateway?.shardCount ?: 0
+
+    public fun sessionForGuild(guildId: String): GatewaySession? = gateway?.sessionForGuild(guildId)
 
     public suspend fun setStatus(
         status: UserStatus,
@@ -237,5 +252,39 @@ public class DiskordBot internal constructor(
         activity: UserStatusActivity? = null
     ) {
         gateway?.setStatus(status, isAfk, idleTime, activity)
+    }
+
+    public suspend fun setStatus(
+        status: UserStatus,
+        activities: List<UserStatusActivity>,
+        isAfk: Boolean = false,
+        idleTime: Long? = null
+    ) {
+        gateway?.setStatus(status, activities, isAfk, idleTime)
+    }
+
+    public suspend fun requestGuildMembers(request: RequestGuildMembers) {
+        gateway?.requestGuildMembers(request)
+    }
+
+    public suspend fun updateVoiceState(request: UpdateVoiceState) {
+        gateway?.updateVoiceState(request)
+    }
+
+    public suspend fun updateVoiceState(
+        guildId: String,
+        channelId: String?,
+        selfMute: Boolean = false,
+        selfDeaf: Boolean = false
+    ) {
+        gateway?.updateVoiceState(guildId, channelId, selfMute, selfDeaf)
+    }
+
+    public suspend fun requestSoundboardSounds(request: RequestSoundboardSounds) {
+        gateway?.requestSoundboardSounds(request)
+    }
+
+    public suspend fun requestChannelInfo(request: RequestChannelInfo) {
+        gateway?.requestChannelInfo(request)
     }
 }

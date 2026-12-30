@@ -76,7 +76,7 @@ public class InviteClient(public val inviteCode: String, client: RestClient) : R
     public suspend fun updateTargetUsers(targetUsersFile: FileData) {
         PUT("/invites/$inviteCode/target-users") {
             setBody(MultiPartFormDataContent(formData {
-                append("target_users_file", targetUsersFile.packet, Headers.build {
+                append("target_users_file", targetUsersFile.readBytesReplayable(), Headers.build {
                     append(HttpHeaders.ContentType, targetUsersFile.contentType ?: "text/csv")
                     append(
                         HttpHeaders.ContentDisposition,

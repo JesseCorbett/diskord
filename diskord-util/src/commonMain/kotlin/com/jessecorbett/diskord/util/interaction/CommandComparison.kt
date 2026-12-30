@@ -44,7 +44,8 @@ public fun CreateCommand.toPatch(): PatchCommand = PatchCommand(
     allowedInDms = allowedInDms,
     nsfw = nsfw,
     integrationTypes = integrationTypes,
-    contexts = contexts
+    contexts = contexts,
+    handler = handler
 )
 
 /**
@@ -54,11 +55,14 @@ public fun CreateCommand.toPatch(): PatchCommand = PatchCommand(
 public fun Command.matches(declared: CreateCommand): Boolean {
     if (this.key != declared.key) return false
 
-    // Descriptions: ChatInput commands require description comparison; User/Message context commands ignore it
-    if (type == CommandType.ChatInput) {
+    // Descriptions: ChatInput and PrimaryEntryPoint commands compare descriptions; User/Message context commands ignore it
+    if (type == CommandType.ChatInput || type == CommandType.PrimaryEntryPoint) {
         val declaredDesc = declared.description ?: ""
         if (description != declaredDesc) return false
     }
+
+    // Entry point handler type
+    if (declared.handler != null && handler != declared.handler) return false
 
     // Name and Description Localizations (normalize null to empty)
     val existingNameLoc = localizedNames ?: emptyMap()
@@ -103,10 +107,15 @@ private fun normalizeOptions(options: List<CommandOption>?): List<CommandOption>
 private fun CommandOption.normalized(): CommandOption {
     return copy(
         localizedNames = localizedNames.ifEmpty { emptyMap() },
+        nameLocalized = null,
         localizedDescriptions = localizedDescriptions.ifEmpty { emptyMap() },
+        descriptionLocalized = null,
         options = options.map { it.normalized() },
         choices = choices.map { choice ->
-            choice.copy(localizedNames = choice.localizedNames.ifEmpty { emptyMap() })
+            choice.copy(
+                localizedNames = choice.localizedNames.ifEmpty { emptyMap() },
+                nameLocalized = null
+            )
         }
     )
 }

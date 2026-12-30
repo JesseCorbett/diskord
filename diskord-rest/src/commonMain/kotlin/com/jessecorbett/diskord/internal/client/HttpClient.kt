@@ -9,25 +9,20 @@ import io.ktor.client.plugins.logging.*
 import io.ktor.serialization.kotlinx.json.*
 import kotlinx.serialization.json.Json
 
-private val AUTH_HEADER_PREFIXES = listOf(
-    "-> Authorization: Bot",
-    "-> Authorization: Bearer",
-    "-> Authorization: Basic"
+private val AUTH_HEADER_REGEX = Regex(
+    """(^|\n)([ \t]*(?:->\s*)?Authorization:\s*(?:Bot|Bearer|Basic)\s+)[^\r\n]+""",
+    setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE)
 )
+
+internal fun redactAuthorizationHeaders(message: String): String =
+    AUTH_HEADER_REGEX.replace(message, "$1$2<token hidden>")
 
 private fun HttpClientConfig<*>.configure(json: Json, block: HttpClientConfig<*>.() -> Unit) {
     install(Logging) {
         logger = object : Logger {
             private val delegate = Logger.DEFAULT
             override fun log(message: String) {
-                val matchedPrefix = if (!DEBUG_MODE) AUTH_HEADER_PREFIXES.firstOrNull { message.startsWith(it) } else null
-                delegate.log(
-                    if (matchedPrefix != null) {
-                        "$matchedPrefix <token hidden>"
-                    } else {
-                        message
-                    }
-                )
+                delegate.log(redactAuthorizationHeaders(message))
             }
         }
         level = if (DEBUG_MODE) {

@@ -1,15 +1,14 @@
 package com.jessecorbett.diskord.util
 
 import com.jessecorbett.diskord.api.common.FileData
-import kotlinx.io.Buffer
 
 /**
  * Converts a [ByteArray] to a [FileData] object.
  *
- * @param offset the offset to start reading from
- * @param length the length to read until
  * @param filename the name of the file
  * @param contentType the content type of the file
+ * @param offset the offset to start reading from
+ * @param length the length to read until
  *
  * @return the [FileData] representing this file
  */
@@ -19,8 +18,19 @@ public fun ByteArray.toFileData(
     offset: Int = 0,
     length: Int = size - offset
 ): FileData {
-    val buffer = Buffer()
-    buffer.write(this@toFileData, offset, offset + length)
-
-    return FileData(buffer, filename, contentType)
+    val slice = if (offset == 0 && length == size) this else copyOfRange(offset, offset + length)
+    return FileData(slice, filename, contentType)
 }
+
+/**
+ * Converts a UTF-8 [String] to a [FileData] object (useful for uploading text, JSON, CSV, or logs).
+ *
+ * @param filename the name of the file
+ * @param contentType the content type of the file (defaults to `"text/plain; charset=utf-8"`)
+ *
+ * @return the [FileData] representing this text payload
+ */
+public fun String.toFileData(
+    filename: String,
+    contentType: String = "text/plain; charset=utf-8"
+): FileData = encodeToByteArray().toFileData(filename, contentType)

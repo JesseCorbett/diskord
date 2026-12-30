@@ -15,7 +15,7 @@ public fun Instant.toTimestamp(format: TimestampFormat = TimestampFormat.RELATIV
 /**
  * Creates a Discord compatible timestamp, which shows dates and times adjusted for each user's timezone.
  */
-public fun timestamp(time: Instant, format: TimestampFormat): String {
+public fun timestamp(time: Instant, format: TimestampFormat = TimestampFormat.RELATIVE): String {
     return "<t:${time.epochSeconds}:${format.key}>"
 }
 
@@ -26,5 +26,7 @@ public enum class TimestampFormat(public val key: String) {
     LONG_TIME("T"),
     SHORT_TIME("t"),
     LONG_DATE_TIME("F"),
-    SHORT_DATE_TIME("f")
+    SHORT_DATE_TIME("f"),
+    SHORT_DATE_SHORT_TIME("s"),
+    SHORT_DATE_MEDIUM_TIME("S")
 }

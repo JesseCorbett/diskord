@@ -9,6 +9,8 @@ import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.descriptors.PrimitiveKind
+import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
 import kotlinx.serialization.descriptors.SerialDescriptor
 import kotlinx.serialization.descriptors.buildClassSerialDescriptor
 import kotlinx.serialization.encoding.Decoder
@@ -18,6 +20,7 @@ import kotlinx.serialization.json.JsonContentPolymorphicSerializer
 import kotlinx.serialization.json.JsonDecoder
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonEncoder
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
@@ -496,7 +499,8 @@ public data class StringResponse(
 @SerialName("4")
 public data class IntegerResponse(
     override val name: String,
-    val value: Long?,
+    @Serializable(with = LenientLongOrNullSerializer::class)
+    val value: Long? = null,
     @SerialName("focused") val focused: Boolean = false,
 ) : CommandInteractionOptionResponse()
 
@@ -539,7 +543,8 @@ public data class MentionableResponse(
 @SerialName("10")
 public data class NumberResponse(
     override val name: String,
-    val value: Double?,
+    @Serializable(with = LenientDoubleOrNullSerializer::class)
+    val value: Double? = null,
     @SerialName("focused") val focused: Boolean = false,
 ) : CommandInteractionOptionResponse()
 
@@ -547,5 +552,47 @@ public data class NumberResponse(
 @SerialName("11")
 public data class AttachmentResponse(
     override val name: String,
-    val value: String?,
+    val value: String? = null,
 ) : CommandInteractionOptionResponse()
+
+/**
+ * Lenient serializer for Discord integer autocomplete/option values, which Discord may send as
+ * an empty or partial string (e.g. `""`, `"-"`) while the user is typing.
+ */
+public object LenientLongOrNullSerializer : KSerializer<Long?> {
+    override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("LenientLongOrNull", PrimitiveKind.STRING)
+
+    override fun deserialize(decoder: Decoder): Long? {
+        if (decoder is JsonDecoder) {
+            val element = decoder.decodeJsonElement()
+            if (element is JsonNull) return null
+            return element.jsonPrimitive.content.toLongOrNull()
+        }
+        return decoder.decodeString().toLongOrNull()
+    }
+
+    override fun serialize(encoder: Encoder, value: Long?) {
+        if (value == null) encoder.encodeNull() else encoder.encodeLong(value)
+    }
+}
+
+/**
+ * Lenient serializer for Discord number autocomplete/option values, which Discord may send as
+ * an empty or partial string (e.g. `""`, `"-"`, `"1."`) while the user is typing.
+ */
+public object LenientDoubleOrNullSerializer : KSerializer<Double?> {
+    override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("LenientDoubleOrNull", PrimitiveKind.STRING)
+
+    override fun deserialize(decoder: Decoder): Double? {
+        if (decoder is JsonDecoder) {
+            val element = decoder.decodeJsonElement()
+            if (element is JsonNull) return null
+            return element.jsonPrimitive.content.toDoubleOrNull()
+        }
+        return decoder.decodeString().toDoubleOrNull()
+    }
+
+    override fun serialize(encoder: Encoder, value: Double?) {
+        if (value == null) encoder.encodeNull() else encoder.encodeDouble(value)
+    }
+}

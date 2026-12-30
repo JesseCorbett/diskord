@@ -3,6 +3,7 @@ package com.jessecorbett.diskord.bot.events
 import com.jessecorbett.diskord.DiskordDsl
 import com.jessecorbett.diskord.api.automod.AutoModerationRule
 import com.jessecorbett.diskord.api.channel.ChannelClient
+import com.jessecorbett.diskord.api.channel.CreateThread
 import com.jessecorbett.diskord.api.common.*
 import com.jessecorbett.diskord.api.event.GuildScheduledEvent
 import com.jessecorbett.diskord.api.gateway.GatewayDispatchEvent
@@ -17,6 +18,7 @@ import com.jessecorbett.diskord.api.monetization.Subscription
 import com.jessecorbett.diskord.api.soundboard.SoundboardSound
 import com.jessecorbett.diskord.api.stage.StageInstance
 import com.jessecorbett.diskord.bot.RestClients
+import com.jessecorbett.diskord.bot.editMessage
 import com.jessecorbett.diskord.bot.message.MessageBuilder
 import com.jessecorbett.diskord.bot.sendReply
 import com.jessecorbett.diskord.internal.client.RestClient
@@ -34,6 +36,8 @@ import kotlinx.coroutines.supervisorScope
 import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.json.JsonElement
 import kotlin.concurrent.Volatile
+import kotlin.concurrent.atomics.AtomicReference
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 /**
  * Typed, lazily-deserialized event streams backed by a single root [SharedFlow] of [GatewayDispatchEvent]s.
@@ -69,10 +73,10 @@ public class BotEvents(
         }
     }
 
-    @Volatile
-    private var bindings: Map<DiscordEvent, EventBinding<*>> = emptyMap()
-    @Volatile
-    private var trackedIntents: Set<GatewayIntent> = emptySet()
+    @OptIn(ExperimentalAtomicApi::class)
+    private val bindingsRef = AtomicReference<Map<DiscordEvent, EventBinding<*>>>(emptyMap())
+    @OptIn(ExperimentalAtomicApi::class)
+    private val trackedIntentsRef = AtomicReference<Set<GatewayIntent>>(emptySet())
 
     @Volatile
     private var initialized: Boolean = false
@@ -84,8 +88,9 @@ public class BotEvents(
     /**
      * All [GatewayIntent]s automatically inferred from the event flow properties accessed so far.
      */
+    @OptIn(ExperimentalAtomicApi::class)
     public val requiredIntents: GatewayIntents
-        get() = GatewayIntents.of(trackedIntents)
+        get() = GatewayIntents.of(trackedIntentsRef.load())
 
     /**
      * Starts collecting [rawEvents] and fanning out to any lazily registered typed flows.
@@ -107,8 +112,9 @@ public class BotEvents(
         routerJob = null
     }
 
+    @OptIn(ExperimentalAtomicApi::class)
     private suspend fun routeDispatch(dispatch: GatewayDispatchEvent) {
-        val binding = bindings[dispatch.event]
+        val binding = bindingsRef.load()[dispatch.event]
         val needsInit = dispatch.event == DiscordEvent.READY && !initialized && initFlow != null
 
         if (binding == null && !needsInit) return
@@ -166,6 +172,7 @@ public class BotEvents(
         }
     }
 
+    @OptIn(ExperimentalAtomicApi::class)
     @Suppress("UNCHECKED_CAST")
     private fun <T> eventFlow(
         event: DiscordEvent,
@@ -173,13 +180,21 @@ public class BotEvents(
         vararg intents: GatewayIntent
     ): SharedFlow<T> {
         if (intents.isNotEmpty()) {
-            trackedIntents = trackedIntents + intents
+            while (true) {
+                val current = trackedIntentsRef.load()
+                val updated = current + intents
+                if (updated.size == current.size || trackedIntentsRef.compareAndSet(current, updated)) break
+            }
         }
-        val existing = bindings[event] as? EventBinding<T>
-        if (existing != null) return existing.flow.asSharedFlow()
-        val created = EventBinding(serializer)
-        bindings = bindings + (event to created)
-        return created.flow.asSharedFlow()
+        while (true) {
+            val current = bindingsRef.load()
+            val existing = current[event] as? EventBinding<T>
+            if (existing != null) return existing.flow.asSharedFlow()
+            val created = EventBinding(serializer)
+            if (bindingsRef.compareAndSet(current, current + (event to created))) {
+                return created.flow.asSharedFlow()
+            }
+        }
     }
 
     // =========================================================================
@@ -202,6 +217,52 @@ public class BotEvents(
 
     public suspend fun Message.reply(block: MessageBuilder.() -> Unit): Message =
         channel.sendReply(messageId = id, channelId = channelId, guildId = guildId, block = block)
+
+    public suspend fun Message.edit(content: String): Message = edit {
+        text(content)
+    }
+
+    public suspend fun Message.edit(block: MessageBuilder.() -> Unit): Message =
+        channel.editMessage(messageId = id, block = block)
+
+    public suspend fun Message.react(emoji: String) {
+        channel.addMessageReaction(id, emoji)
+    }
+
+    public suspend fun Message.react(emoji: Emoji) {
+        channel.addMessageReaction(id, emoji)
+    }
+
+    public suspend fun Message.unreact(emoji: String) {
+        channel.removeMessageReaction(id, emoji)
+    }
+
+    public suspend fun Message.unreact(emoji: Emoji) {
+        channel.removeMessageReaction(id, emoji)
+    }
+
+    public suspend fun Message.pin(reason: String? = null) {
+        channel.pinMessage(id, reason)
+    }
+
+    public suspend fun Message.unpin(reason: String? = null) {
+        channel.unpinMessage(id, reason)
+    }
+
+    public suspend fun Message.createThread(
+        name: String,
+        autoArchiveDuration: Int? = null,
+        rateLimitPerUser: Int? = null,
+        reason: String? = null
+    ): GuildThread = channel.createThreadFromMessage(
+        messageId = id,
+        createThread = CreateThread(
+            name = name,
+            autoArchiveDuration = autoArchiveDuration,
+            rateLimitPerUser = rateLimitPerUser
+        ),
+        reason = reason
+    )
 
     // =========================================================================
     // Lifecycle Events (no intents required)

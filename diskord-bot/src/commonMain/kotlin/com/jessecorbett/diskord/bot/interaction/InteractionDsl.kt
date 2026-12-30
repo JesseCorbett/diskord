@@ -100,6 +100,9 @@ public class SubcommandBuilder(
     public val name: String,
     public val description: String
 ) : OptionDeclaringBuilder() {
+    public var localizedNames: Map<String, String> = emptyMap()
+    public var localizedDescriptions: Map<String, String> = emptyMap()
+
     internal var handler: (suspend SlashCommandContext.() -> Unit)? = null
 
     public fun handle(block: suspend SlashCommandContext.() -> Unit) {
@@ -109,7 +112,9 @@ public class SubcommandBuilder(
     internal fun buildOption(): CommandOption = CommandOption.fromOption(
         CommandOption.SubCommandOption(
             name = name,
+            localizedNames = localizedNames,
             description = description,
+            localizedDescriptions = localizedDescriptions,
             options = declaredOptions.toList()
         )
     )
@@ -120,6 +125,9 @@ public class SubcommandGroupBuilder(
     public val name: String,
     public val description: String
 ) {
+    public var localizedNames: Map<String, String> = emptyMap()
+    public var localizedDescriptions: Map<String, String> = emptyMap()
+
     internal val subcommands: MutableList<SubcommandBuilder> = mutableListOf()
 
     public fun subcommand(name: String, description: String, block: SubcommandBuilder.() -> Unit) {
@@ -129,7 +137,9 @@ public class SubcommandGroupBuilder(
     internal fun buildOption(): CommandOption = CommandOption.fromOption(
         CommandOption.SubCommandGroupOption(
             name = name,
+            localizedNames = localizedNames,
             description = description,
+            localizedDescriptions = localizedDescriptions,
             options = subcommands.map { it.buildOption() }
         )
     )
@@ -483,6 +493,8 @@ public class InteractionRouter internal constructor(
     private val prefixModalHandlers: List<Pair<String, suspend ModalSubmitContext.() -> Unit>>,
     private val oneShotModalTtl: Duration = 15.minutes
 ) {
+    private data class OneShotModalKey(val customId: String, val userId: String?)
+
     private data class OneShotModalEntry(
         val handler: suspend ModalSubmitContext.() -> Unit,
         val registeredAt: TimeMark
@@ -490,7 +502,7 @@ public class InteractionRouter internal constructor(
 
     private val logger = KotlinLogging.logger {}
     private val modalMutex = Mutex()
-    private val oneShotModals: MutableMap<String, OneShotModalEntry> = mutableMapOf()
+    private val oneShotModals: MutableMap<OneShotModalKey, OneShotModalEntry> = mutableMapOf()
 
     public val hasHandlers: Boolean
         get() = commandRoutes.isNotEmpty() ||
@@ -545,7 +557,7 @@ public class InteractionRouter internal constructor(
                     return
                 }
                 val optionData = OptionInvocationData(leafOptions.associateBy { it.name }, data.resolvedResources)
-                val ctx = SlashCommandContext(interaction, optionData, rest, ::registerOneShotModal)
+                val ctx = SlashCommandContext(interaction, optionData, rest, ::registerOneShotModal, ::unregisterOneShotModal)
                 registered.handler.invoke(ctx)
             }
             is ApplicationCommand.UserData -> {
@@ -554,7 +566,7 @@ public class InteractionRouter internal constructor(
                 val targetId = data.targetId ?: return
                 val targetUser = data.convertedUsersRolesChannels?.users?.get(targetId) ?: return
                 val targetMember = data.convertedUsersRolesChannels?.members?.get(targetId)
-                val ctx = UserCommandContext(interaction, targetUser, targetMember, rest, ::registerOneShotModal)
+                val ctx = UserCommandContext(interaction, targetUser, targetMember, rest, ::registerOneShotModal, ::unregisterOneShotModal)
                 registered.handler.invoke(ctx)
             }
             is ApplicationCommand.MessageData -> {
@@ -562,7 +574,7 @@ public class InteractionRouter internal constructor(
                 val registered = resolveCommandRoute(key, interaction.guildId) as? RegisteredCommandHandler.MessageMenu ?: return
                 val targetId = data.targetId ?: return
                 val targetMessage = data.convertedUsersRolesChannels?.messages?.get(targetId) ?: return
-                val ctx = MessageCommandContext(interaction, targetMessage, rest, ::registerOneShotModal)
+                val ctx = MessageCommandContext(interaction, targetMessage, rest, ::registerOneShotModal, ::unregisterOneShotModal)
                 registered.handler.invoke(ctx)
             }
             is ApplicationCommand.PrimaryEntryPointData -> {
@@ -571,7 +583,7 @@ public class InteractionRouter internal constructor(
                     logger.debug { "No PrimaryEntryPoint command handler registered for $key" }
                     return
                 }
-                val ctx = PrimaryEntryPointCommandContext(interaction, rest, ::registerOneShotModal)
+                val ctx = PrimaryEntryPointCommandContext(interaction, rest, ::registerOneShotModal, ::unregisterOneShotModal)
                 registered.handler.invoke(ctx)
             }
         }
@@ -608,15 +620,17 @@ public class InteractionRouter internal constructor(
                 logger.debug { "No component handler registered for customId='$customId' (type=$componentType)" }
                 return
             }
-        val ctx = ComponentContext(interaction, rest, ::registerOneShotModal)
+        val ctx = ComponentContext(interaction, rest, ::registerOneShotModal, ::unregisterOneShotModal)
         handler.invoke(ctx)
     }
 
     private suspend fun handleModal(interaction: ModalSubmit, rest: RestClient) {
         val customId = interaction.data.modalCustomId
+        val userId = interaction.user?.id ?: interaction.member?.user?.id
         val oneShot = modalMutex.withLock {
             pruneExpiredModalsLocked()
-            oneShotModals.remove(customId)?.handler
+            oneShotModals.remove(OneShotModalKey(customId, userId))?.handler
+                ?: oneShotModals.remove(OneShotModalKey(customId, null))?.handler
         }
         val handler = oneShot
             ?: exactModalHandlers[customId]
@@ -625,14 +639,24 @@ public class InteractionRouter internal constructor(
                 logger.debug { "No modal handler registered for customId='$customId'" }
                 return
             }
-        val ctx = ModalSubmitContext(interaction, rest, ::registerOneShotModal)
+        val ctx = ModalSubmitContext(interaction, rest, ::registerOneShotModal, ::unregisterOneShotModal)
         handler.invoke(ctx)
     }
 
-    private suspend fun registerOneShotModal(customId: String, handler: suspend ModalSubmitContext.() -> Unit) {
+    private suspend fun registerOneShotModal(
+        customId: String,
+        userId: String?,
+        handler: suspend ModalSubmitContext.() -> Unit
+    ) {
         modalMutex.withLock {
             pruneExpiredModalsLocked()
-            oneShotModals[customId] = OneShotModalEntry(handler, TimeSource.Monotonic.markNow())
+            oneShotModals[OneShotModalKey(customId, userId)] = OneShotModalEntry(handler, TimeSource.Monotonic.markNow())
+        }
+    }
+
+    private suspend fun unregisterOneShotModal(customId: String, userId: String?) {
+        modalMutex.withLock {
+            oneShotModals.remove(OneShotModalKey(customId, userId))
         }
     }
 

@@ -125,9 +125,88 @@ suspend fun main() = bot(TOKEN) {
 }
 ```
 
+### Common Use Cases
+
+#### Components V2 Layouts, Polls & File Uploads
+
+```kotlin
+import com.jessecorbett.diskord.util.Colors
+import com.jessecorbett.diskord.util.toFileData
+
+slashCommand("report", "Post a formatted report with an attachment") {
+    handle {
+        respond {
+            container(accentColor = Colors.BLURPLE) {
+                section {
+                    text("## Daily Status\nAll systems operational.")
+                    thumbnail("https://example.com/status.png")
+                }
+                separator()
+                file("uptime=99.99%\n".toFileData("status.txt"))
+            }
+        }
+    }
+}
+
+slashCommand("vote", "Create a poll") {
+    handle {
+        respond {
+            poll("Favorite JVM language?", durationHours = 24) {
+                answer("Kotlin")
+                answer("Java")
+            }
+        }
+    }
+}
+```
+
+#### Interactive Modals & One-Shot Handlers
+
+```kotlin
+import com.jessecorbett.diskord.bot.message.ModalBooleanKey
+import com.jessecorbett.diskord.bot.message.ModalFieldKey
+
+slashCommand("feedback", "Submit feedback") {
+    handle {
+        lateinit var summary: ModalFieldKey
+        lateinit var urgent: ModalBooleanKey
+
+        showModal("feedback:form", "Send Feedback", onSubmit = {
+            respond("Received: **${this[summary]}** (urgent=${this[urgent]})", ephemeral = true)
+        }) {
+            summary = shortText("summary", "Summary", placeholder = "What happened?")
+            urgent = checkbox("urgent", "Mark as urgent")
+        }
+    }
+}
+```
+
+#### Context Menus, Message Helpers & Direct REST Access
+
+```kotlin
+events {
+    on(messageCreate) { msg ->
+        if (msg.content.startsWith("!discuss ")) {
+            msg.react("🧵")
+            msg.createThread(msg.content.removePrefix("!discuss "))
+        }
+    }
+}
+
+interactions {
+    userCommand("Inspect User") {
+        handle {
+            // Every interaction context and BotEvents exposes typed REST client factories
+            val member = guildId?.let { guild(it).getMember(targetUser.id) }
+            respond("User: ${targetUser.username} (roles: ${member?.roleIds?.size ?: 0})", ephemeral = true)
+        }
+    }
+}
+```
+
 
 ## FAQ
 * Does this support voice chat?
-    * No, voice chat is not supported at this time. If you need it I recommend checking out another SDK
+    * No, voice chat is not supported at this time (see [UNIMPLEMENTED.md](UNIMPLEMENTED.md) for the full list of deferred features). If you need voice, I recommend checking out another SDK.
 * Can I contact you to ask a question/contribute to the project/report a bug?
     * [We've got a discord server for just that](https://discord.gg/UPTWsZ5)

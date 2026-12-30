@@ -14,7 +14,7 @@ class ModelExtensionsTest {
         assertEquals("~~strike~~", "strike".withStrikethrough())
         assertEquals("`code`", "code".withSingleLineCode())
         assertEquals("```block```", "block".withMultiLineCode())
-        assertEquals("```kotlin fun main()```", "fun main()".withMultiLineCode("kotlin"))
+        assertEquals("```kotlin\nfun main()\n```", "fun main()".withMultiLineCode("kotlin"))
     }
 
     @Test
@@ -43,7 +43,7 @@ class ModelExtensionsTest {
             name = "announcements",
             lastMessageId = null
         )
-        assertEquals("#announcements", channel.mention)
+        assertEquals("<#chan_1>", channel.mention)
     }
 
     @Test

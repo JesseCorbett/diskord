@@ -11,6 +11,7 @@ import com.jessecorbett.diskord.api.gateway.model.GatewayMessage
 import com.jessecorbett.diskord.api.gateway.model.OpCode
 import com.jessecorbett.diskord.api.gateway.model.UserStatusActivity
 import com.jessecorbett.diskord.api.global.GatewayBotUrl
+import com.jessecorbett.diskord.internal.gateway.platformOsName
 import com.jessecorbett.diskord.util.defaultJson
 import com.jessecorbett.diskord.util.omitNullsJson
 import io.github.oshai.kotlinlogging.KotlinLogging
@@ -41,7 +42,8 @@ public class GatewaySession internal constructor(
     ) -> GatewaySocket,
     heartbeatDispatcher: CoroutineDispatcher = Dispatchers.Default,
     dispatchDispatcher: CoroutineDispatcher = Dispatchers.Default,
-    private val jitterProvider: () -> Double = { Random.nextDouble() }
+    private val jitterProvider: () -> Double = { Random.nextDouble() },
+    private val initialPresence: UpdateStatus? = null
 ) {
     public constructor(
         token: String,
@@ -49,7 +51,8 @@ public class GatewaySession internal constructor(
         intents: GatewayIntents,
         shardCount: Int = gatewayBotUrl.shards,
         shardNumber: Int = 0,
-        eventSink: MutableSharedFlow<GatewayDispatchEvent> = MutableSharedFlow(extraBufferCapacity = DEFAULT_EVENT_BUFFER_CAPACITY)
+        eventSink: MutableSharedFlow<GatewayDispatchEvent> = MutableSharedFlow(extraBufferCapacity = DEFAULT_EVENT_BUFFER_CAPACITY),
+        initialPresence: UpdateStatus? = null
     ) : this(
         token = token,
         intents = intents,
@@ -58,7 +61,8 @@ public class GatewaySession internal constructor(
         eventSink = eventSink,
         socketFactory = { emitMessage, onDisconnect ->
             SocketManager(gatewayBotUrl.url, emitMessage, onDisconnect)
-        }
+        },
+        initialPresence = initialPresence
     )
 
     public companion object {
@@ -140,7 +144,24 @@ public class GatewaySession internal constructor(
         idleTime: Long? = null,
         activity: UserStatusActivity? = null
     ) {
-        val json = defaultJson.encodeToJsonElement(UpdateStatus(idleTime, listOfNotNull(activity), status, isAfk))
+        setStatus(status, listOfNotNull(activity), isAfk, idleTime)
+    }
+
+    /**
+     * Sets the user status in Discord with zero or more activities.
+     *
+     * @param status The user status to set to.
+     * @param activities The activities that the user is performing.
+     * @param isAfk If the user is AFK.
+     * @param idleTime Unix time (in milliseconds) of when the client went idle, or null if not idle.
+     */
+    public suspend fun setStatus(
+        status: UserStatus,
+        activities: List<UserStatusActivity>,
+        isAfk: Boolean = false,
+        idleTime: Long? = null
+    ) {
+        val json = defaultJson.encodeToJsonElement(UpdateStatus(idleTime, activities, status, isAfk))
         socketManager.send(
             GatewayMessage(
                 OpCode.STATUS_UPDATE,
@@ -281,8 +302,9 @@ public class GatewaySession internal constructor(
             val identify = IdentifyShard(
                 token = token,
                 shard = listOf(shardNumber, effectiveShardCount),
+                presence = initialPresence,
                 intents = intents,
-                properties = IdentifyProperties.Default
+                properties = IdentifyProperties(platformOsName, "diskord", "diskord")
             )
             send(GatewayMessage(OpCode.IDENTIFY, omitNullsJson.encodeToJsonElement(identify), null, null))
         }

@@ -45,7 +45,7 @@ public class WebhookClient(public val webhookId: String, client: RestClient) : R
      * @throws com.jessecorbett.diskord.api.exceptions.DiscordException
      */
     public suspend fun getWebhook(webhookToken: String): Webhook {
-        return GET("/webhooks/$webhookId", "/$webhookToken").body()
+        return GET("/webhooks/$webhookId", "/$webhookToken", rateKey = "/webhooks/$webhookId/token").body()
     }
 
     /**
@@ -67,7 +67,7 @@ public class WebhookClient(public val webhookId: String, client: RestClient) : R
         reason: String? = null
     ): Webhook {
         return if (webhookToken != null) {
-            PATCH("/webhooks/$webhookId", "/$webhookToken", omitNulls = true) { setBody(webhook) }.body()
+            PATCH("/webhooks/$webhookId", "/$webhookToken", rateKey = "/webhooks/$webhookId/token", omitNulls = true) { setBody(webhook) }.body()
         } else {
             PATCH("/webhooks/$webhookId", omitNulls = true) {
                 if (reason != null) header("X-Audit-Log-Reason", reason.encodeURLParameter(spaceToPlus = false))
@@ -85,7 +85,7 @@ public class WebhookClient(public val webhookId: String, client: RestClient) : R
      */
     public suspend fun deleteWebhook(webhookToken: String? = null, reason: String? = null) {
         if (webhookToken != null) {
-            DELETE("/webhooks/$webhookId", "/$webhookToken").body<Unit>()
+            DELETE("/webhooks/$webhookId", "/$webhookToken", rateKey = "/webhooks/$webhookId/token").body<Unit>()
         } else {
             DELETE("/webhooks/$webhookId") {
                 if (reason != null) header("X-Audit-Log-Reason", reason.encodeURLParameter(spaceToPlus = false))
@@ -113,7 +113,7 @@ public class WebhookClient(public val webhookId: String, client: RestClient) : R
         withComponents: Boolean = false
     ): Message? {
         val query = buildExecuteQuery(waitForValidation, threadId, withComponents)
-        val response = POST("/webhooks/$webhookId", "/$webhookToken$query", omitNulls = true) {
+        val response = POST("/webhooks/$webhookId", "/$webhookToken$query", rateKey = "/webhooks/$webhookId/execute", omitNulls = true) {
             setBody(message)
         }
         return if (response.status == HttpStatusCode.NoContent) null else response.body()
@@ -143,11 +143,13 @@ public class WebhookClient(public val webhookId: String, client: RestClient) : R
         withComponents: Boolean = false
     ): Message? {
         val query = buildExecuteQuery(waitForValidation, threadId, withComponents)
-        val response = POST("/webhooks/$webhookId", "/$webhookToken$query") {
+        val response = POST("/webhooks/$webhookId", "/$webhookToken$query", rateKey = "/webhooks/$webhookId/execute") {
             setBody(MultiPartFormDataContent(formData {
-                append("payload_json", omitNullsJson.encodeToString(CreateWebhookMessage.serializer(), message))
+                append("payload_json", omitNullsJson.encodeToString(CreateWebhookMessage.serializer(), message), Headers.build {
+                    append(HttpHeaders.ContentType, "application/json")
+                })
                 attachments.forEachIndexed { index, attachment ->
-                    append("files[$index]", attachment.packet, Headers.build {
+                    append("files[$index]", attachment.readBytesReplayable(), Headers.build {
                         attachment.contentType?.let { append(HttpHeaders.ContentType, it) }
                         append(
                             HttpHeaders.ContentDisposition,
@@ -179,7 +181,7 @@ public class WebhookClient(public val webhookId: String, client: RestClient) : R
             append("?wait=").append(wait)
             if (threadId != null) append("&thread_id=").append(threadId)
         }
-        val response = POST("/webhooks/$webhookId", "/$webhookToken/slack$query") {
+        val response = POST("/webhooks/$webhookId", "/$webhookToken/slack$query", rateKey = "/webhooks/$webhookId/slack") {
             setBody(payload)
         }
         return if (response.status == HttpStatusCode.NoContent) null else response.bodyAsText()
@@ -204,7 +206,7 @@ public class WebhookClient(public val webhookId: String, client: RestClient) : R
             append("?wait=").append(wait)
             if (threadId != null) append("&thread_id=").append(threadId)
         }
-        val response = POST("/webhooks/$webhookId", "/$webhookToken/github$query") {
+        val response = POST("/webhooks/$webhookId", "/$webhookToken/github$query", rateKey = "/webhooks/$webhookId/github") {
             setBody(payload)
         }
         return if (response.status == HttpStatusCode.NoContent) null else response.bodyAsText()
@@ -226,7 +228,7 @@ public class WebhookClient(public val webhookId: String, client: RestClient) : R
         threadId: String? = null
     ): Message {
         val query = if (threadId != null) "?thread_id=$threadId" else ""
-        return GET("/webhooks/$webhookId", "/$webhookToken/messages/$messageId$query").body()
+        return GET("/webhooks/$webhookId", "/$webhookToken/messages/$messageId$query", rateKey = "/webhooks/$webhookId/messages").body()
     }
 
     /**
@@ -249,7 +251,7 @@ public class WebhookClient(public val webhookId: String, client: RestClient) : R
         withComponents: Boolean = false
     ): Message {
         val query = buildEditQuery(threadId, withComponents)
-        return PATCH("/webhooks/$webhookId", "/$webhookToken/messages/$messageId$query", omitNulls = true) {
+        return PATCH("/webhooks/$webhookId", "/$webhookToken/messages/$messageId$query", rateKey = "/webhooks/$webhookId/messages", omitNulls = true) {
             setBody(messageEdit)
         }.body()
     }
@@ -278,11 +280,13 @@ public class WebhookClient(public val webhookId: String, client: RestClient) : R
         withComponents: Boolean = false
     ): Message {
         val query = buildEditQuery(threadId, withComponents)
-        return PATCH("/webhooks/$webhookId", "/$webhookToken/messages/$messageId$query") {
+        return PATCH("/webhooks/$webhookId", "/$webhookToken/messages/$messageId$query", rateKey = "/webhooks/$webhookId/messages") {
             setBody(MultiPartFormDataContent(formData {
-                append("payload_json", omitNullsJson.encodeToString(PatchWebhookMessage.serializer(), messageEdit))
+                append("payload_json", omitNullsJson.encodeToString(PatchWebhookMessage.serializer(), messageEdit), Headers.build {
+                    append(HttpHeaders.ContentType, "application/json")
+                })
                 attachments.forEachIndexed { index, attachment ->
-                    append("files[$index]", attachment.packet, Headers.build {
+                    append("files[$index]", attachment.readBytesReplayable(), Headers.build {
                         attachment.contentType?.let { append(HttpHeaders.ContentType, it) }
                         append(
                             HttpHeaders.ContentDisposition,
@@ -309,7 +313,7 @@ public class WebhookClient(public val webhookId: String, client: RestClient) : R
         threadId: String? = null
     ) {
         val query = if (threadId != null) "?thread_id=$threadId" else ""
-        DELETE("/webhooks/$webhookId", "/$webhookToken/messages/$messageId$query").body<Unit>()
+        DELETE("/webhooks/$webhookId", "/$webhookToken/messages/$messageId$query", rateKey = "/webhooks/$webhookId/messages").body<Unit>()
     }
 
     private fun buildExecuteQuery(waitForValidation: Boolean, threadId: String?, withComponents: Boolean): String =

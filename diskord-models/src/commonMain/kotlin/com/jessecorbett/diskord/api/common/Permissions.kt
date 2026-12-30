@@ -368,6 +368,9 @@ public data class Permissions(val value: Long) {
     }
 
     public operator fun contains(permissions: Permissions): Boolean {
+        if (Permission.ADMINISTRATOR in value) {
+            return true
+        }
         return value and permissions.value == permissions.value
     }
 

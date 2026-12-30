@@ -456,7 +456,7 @@ public class ChannelClient(public val channelId: String, client: RestClient) : R
                     append(HttpHeaders.ContentType, "application/json")
                 })
                 attachments.forEachIndexed { index, attachment ->
-                    append("files[$index]", attachment.packet, Headers.build {
+                    append("files[$index]", attachment.readBytesReplayable(), Headers.build {
                         val contentType = attachment.contentType
                         if (contentType != null) {
                             append(HttpHeaders.ContentType, contentType)
@@ -480,7 +480,7 @@ public class ChannelClient(public val channelId: String, client: RestClient) : R
      * @throws com.jessecorbett.diskord.api.exceptions.DiscordException
      */
     public suspend fun crosspostMessage(messageId: String): Message {
-        return POST("/channels/$channelId/messages/$messageId/crosspost").body()
+        return POST("/channels/$channelId/messages/$messageId/crosspost", rateKey = "/channels/$channelId/messages/crosspost").body()
     }
 
     /**
@@ -683,7 +683,7 @@ public class ChannelClient(public val channelId: String, client: RestClient) : R
                     append(HttpHeaders.ContentType, "application/json")
                 })
                 attachments.forEachIndexed { index, attachment ->
-                    append("files[$index]", attachment.packet, Headers.build {
+                    append("files[$index]", attachment.readBytesReplayable(), Headers.build {
                         val contentType = attachment.contentType
                         if (contentType != null) {
                             append(HttpHeaders.ContentType, contentType)
@@ -805,7 +805,7 @@ public class ChannelClient(public val channelId: String, client: RestClient) : R
                 append("payload_json", omitNullsJson.encodeToString(createInvite), Headers.build {
                     append(HttpHeaders.ContentType, "application/json")
                 })
-                append("target_users_file", targetUsersFile.packet, Headers.build {
+                append("target_users_file", targetUsersFile.readBytesReplayable(), Headers.build {
                     append(HttpHeaders.ContentType, targetUsersFile.contentType ?: "text/csv")
                     append(
                         HttpHeaders.ContentDisposition,
@@ -930,7 +930,7 @@ public class ChannelClient(public val channelId: String, client: RestClient) : R
         createThread: CreateThread,
         reason: String? = null
     ): GuildThread =
-        POST("/channels/$channelId/messages/$messageId/threads", omitNulls = true) {
+        POST("/channels/$channelId/messages/$messageId/threads", rateKey = "/channels/$channelId/messages/threads", omitNulls = true) {
             auditLogReason(reason)
             setBody(createThread)
         }.body()
@@ -987,7 +987,7 @@ public class ChannelClient(public val channelId: String, client: RestClient) : R
                     append(HttpHeaders.ContentType, "application/json")
                 })
                 attachments.forEachIndexed { index, attachment ->
-                    append("files[$index]", attachment.packet, Headers.build {
+                    append("files[$index]", attachment.readBytesReplayable(), Headers.build {
                         val contentType = attachment.contentType
                         if (contentType != null) {
                             append(HttpHeaders.ContentType, contentType)
@@ -1021,7 +1021,7 @@ public class ChannelClient(public val channelId: String, client: RestClient) : R
      * @throws com.jessecorbett.diskord.api.exceptions.DiscordException
      */
     public suspend fun addThreadMember(userId: String): Unit =
-        PUT("/channels/$channelId/thread-members/$userId").body()
+        PUT("/channels/$channelId/thread-members/$userId", rateKey = "/channels/$channelId/thread-members").body()
 
     /**
      * Leave the current thread.
@@ -1045,7 +1045,7 @@ public class ChannelClient(public val channelId: String, client: RestClient) : R
      * @throws com.jessecorbett.diskord.api.exceptions.DiscordException
      */
     public suspend fun removeThreadMember(userId: String): Unit =
-        DELETE("/channels/$channelId/thread-members/$userId").body()
+        DELETE("/channels/$channelId/thread-members/$userId", rateKey = "/channels/$channelId/thread-members").body()
 
     /**
      * Get a member of the current thread.
@@ -1060,7 +1060,7 @@ public class ChannelClient(public val channelId: String, client: RestClient) : R
      */
     public suspend fun getThreadMember(userId: String, withMember: Boolean = false): ThreadMember {
         val query = if (withMember) "?with_member=true" else ""
-        return GET("/channels/$channelId/thread-members/$userId", query).body()
+        return GET("/channels/$channelId/thread-members/$userId", query, rateKey = "/channels/$channelId/thread-members").body()
     }
 
     /**
@@ -1185,7 +1185,7 @@ public class ChannelClient(public val channelId: String, client: RestClient) : R
      * @throws com.jessecorbett.diskord.api.exceptions.DiscordException
      */
     public suspend fun expirePoll(messageId: String): Message =
-        POST("/channels/$channelId/polls/$messageId/expire").body()
+        POST("/channels/$channelId/polls/$messageId/expire", rateKey = "/channels/$channelId/polls/expire").body()
 
     /**
      * Get users that voted for a specific answer in a poll.
@@ -1208,7 +1208,7 @@ public class ChannelClient(public val channelId: String, client: RestClient) : R
         if (after != null) params += "after=$after"
         if (limit != null) params += "limit=$limit"
         val query = if (params.isNotEmpty()) "?" + params.joinToString("&") else ""
-        return GET("/channels/$channelId/polls/$messageId/answers/$answerId", query).body()
+        return GET("/channels/$channelId/polls/$messageId/answers/$answerId", query, rateKey = "/channels/$channelId/polls/answers").body()
     }
 
     /**
@@ -1227,7 +1227,10 @@ public class ChannelClient(public val channelId: String, client: RestClient) : R
      * @return The created webhook.
      * @throws com.jessecorbett.diskord.api.exceptions.DiscordException
      */
-    public suspend fun createWebhook(webhook: CreateWebhook): Webhook {
-        return POST("/channels/$channelId/webhooks") { setBody(webhook) }.body()
+    public suspend fun createWebhook(webhook: CreateWebhook, reason: String? = null): Webhook {
+        return POST("/channels/$channelId/webhooks") {
+            auditLogReason(reason)
+            setBody(webhook)
+        }.body()
     }
 }

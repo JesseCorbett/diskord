@@ -107,6 +107,11 @@ public interface RestClient {
         block: HttpRequestBuilder.() -> Unit = {}
     ): HttpResponse
 
+    /**
+     * Closes the underlying HTTP client resources.
+     */
+    public fun close() {}
+
     public companion object {
 
         /**
@@ -146,7 +151,7 @@ public class DefaultRestClient(
     /**
      * Closes the backing client instances
      */
-    public fun close() {
+    public override fun close() {
         defaultClient.close()
         omitNullsClient.close()
     }
@@ -180,12 +185,16 @@ public class DefaultRestClient(
             pathToBucketMap[routeKey]?.let { bucket ->
                 val bucketKey = "$majorResource:$bucket"
                 val rateLimit = rateLimitBuckets[bucketKey]
-                if (rateLimit != null && rateLimit.remaining == 0) {
-                    val routeDelay = rateLimit.resetAtMillis - now
-                    if (routeDelay > 0L) {
-                        delayMs = maxOf(delayMs, routeDelay)
+                if (rateLimit != null) {
+                    if (rateLimit.remaining <= 0) {
+                        val routeDelay = rateLimit.resetAtMillis - now
+                        if (routeDelay > 0L) {
+                            delayMs = maxOf(delayMs, routeDelay)
+                        } else {
+                            rateLimitBuckets[bucketKey] = rateLimit.copy(remaining = (rateLimit.limit - 1).coerceAtLeast(0))
+                        }
                     } else {
-                        rateLimitBuckets[bucketKey] = rateLimit.copy(remaining = rateLimit.limit)
+                        rateLimitBuckets[bucketKey] = rateLimit.copy(remaining = rateLimit.remaining - 1)
                     }
                 }
             }

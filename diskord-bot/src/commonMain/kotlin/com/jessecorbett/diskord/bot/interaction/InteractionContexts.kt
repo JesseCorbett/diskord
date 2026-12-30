@@ -42,7 +42,8 @@ import kotlin.concurrent.Volatile
 public abstract class InteractionResponder(
     public val interaction: Interaction,
     public override val rest: RestClient,
-    private val registerOneShotModal: (suspend (customId: String, handler: suspend ModalSubmitContext.() -> Unit) -> Unit)? = null
+    private val registerOneShotModal: (suspend (customId: String, userId: String?, handler: suspend ModalSubmitContext.() -> Unit) -> Unit)? = null,
+    private val unregisterOneShotModal: (suspend (customId: String, userId: String?) -> Unit)? = null
 ) : RestClients {
     public val interactionClient: InteractionClient = InteractionClient(
         applicationId = interaction.applicationId,
@@ -163,6 +164,9 @@ public abstract class InteractionResponder(
         ) { "Expected InteractionCallbackResponse when withResponse=true" }
     }
 
+    public suspend fun getOriginal(threadId: String? = null): Message =
+        interactionClient.getOriginalInteractionResponse(threadId = threadId)
+
     public suspend fun editOriginal(content: String): Message = editOriginal {
         text(content)
     }
@@ -198,9 +202,38 @@ public abstract class InteractionResponder(
         }
     }
 
+    public suspend fun editFollowUp(
+        messageId: String,
+        content: String,
+        threadId: String? = null,
+        withComponents: Boolean = false
+    ): Message = editFollowUp(messageId, threadId, withComponents) {
+        text(content)
+    }
+
+    public suspend fun editFollowUp(
+        messageId: String,
+        threadId: String? = null,
+        withComponents: Boolean = false,
+        block: MessageBuilder.() -> Unit
+    ): Message {
+        val builder = MessageBuilder().apply(block)
+        val patch = builder.toPatchWebhookMessage()
+        val files = builder.attachments
+        return if (files.isEmpty()) {
+            interactionClient.updateFollowupMessage(messageId, patch, threadId, withComponents)
+        } else {
+            interactionClient.updateFollowupMessage(messageId, patch, files, threadId, withComponents)
+        }
+    }
+
+    public suspend fun deleteFollowUp(messageId: String, threadId: String? = null) {
+        interactionClient.deleteFollowupMessage(messageId, threadId)
+    }
+
     /**
      * Opens a modal dialog for the invoking user. If [onSubmit] is provided, a one-shot handler is
-     * registered for [customId] automatically.
+     * registered for [customId] scoped to the invoking user automatically.
      */
     public suspend fun showModal(
         customId: String,
@@ -210,14 +243,29 @@ public abstract class InteractionResponder(
     ) {
         check(!acknowledged) { "Cannot show a modal after interaction ${interaction.id} has already been acknowledged" }
         val modalData = ModalBuilder(customId, title).apply(block).build()
+        val invokingUserId = when (val i = interaction) {
+            is ApplicationCommand -> i.user?.id ?: i.member?.user?.id
+            is MessageComponent -> i.user?.id ?: i.member?.user?.id
+            is ModalSubmit -> i.user?.id ?: i.member?.user?.id
+            is AutocompletePrompt -> i.user?.id ?: i.member?.user?.id
+            else -> null
+        }
         if (onSubmit != null) {
-            registerOneShotModal?.invoke(customId, onSubmit)
+            registerOneShotModal?.invoke(customId, invokingUserId, onSubmit)
         }
         acknowledged = true
-        interactionClient.createInteractionResponse(
-            interaction.id,
-            CreateModalResult(modalData)
-        )
+        try {
+            interactionClient.createInteractionResponse(
+                interaction.id,
+                CreateModalResult(modalData)
+            )
+        } catch (t: Throwable) {
+            acknowledged = false
+            if (onSubmit != null) {
+                unregisterOneShotModal?.invoke(customId, invokingUserId)
+            }
+            throw t
+        }
     }
 
     protected suspend fun sendUpdateMessage(block: MessageBuilder.() -> Unit) {
@@ -270,8 +318,9 @@ public class SlashCommandContext(
     public val command: ApplicationCommand,
     public override val optionData: OptionInvocationData,
     rest: RestClient,
-    registerOneShotModal: suspend (String, suspend ModalSubmitContext.() -> Unit) -> Unit
-) : InteractionResponder(command, rest, registerOneShotModal), OptionAwareContext {
+    registerOneShotModal: suspend (String, String?, suspend ModalSubmitContext.() -> Unit) -> Unit,
+    unregisterOneShotModal: (suspend (String, String?) -> Unit)? = null
+) : InteractionResponder(command, rest, registerOneShotModal, unregisterOneShotModal), OptionAwareContext {
     public val guildId: String? get() = command.guildId
     public val channelId: String? get() = command.channelId
     public val member: GuildMember? get() = command.member
@@ -286,8 +335,9 @@ public class UserCommandContext(
     public val targetUser: User,
     public val targetMember: PartialMember?,
     rest: RestClient,
-    registerOneShotModal: suspend (String, suspend ModalSubmitContext.() -> Unit) -> Unit
-) : InteractionResponder(command, rest, registerOneShotModal) {
+    registerOneShotModal: suspend (String, String?, suspend ModalSubmitContext.() -> Unit) -> Unit,
+    unregisterOneShotModal: (suspend (String, String?) -> Unit)? = null
+) : InteractionResponder(command, rest, registerOneShotModal, unregisterOneShotModal) {
     public val guildId: String? get() = command.guildId
     public val channelId: String? get() = command.channelId
     public val member: GuildMember? get() = command.member
@@ -301,8 +351,9 @@ public class MessageCommandContext(
     public val command: ApplicationCommand,
     public val targetMessage: Message,
     rest: RestClient,
-    registerOneShotModal: suspend (String, suspend ModalSubmitContext.() -> Unit) -> Unit
-) : InteractionResponder(command, rest, registerOneShotModal) {
+    registerOneShotModal: suspend (String, String?, suspend ModalSubmitContext.() -> Unit) -> Unit,
+    unregisterOneShotModal: (suspend (String, String?) -> Unit)? = null
+) : InteractionResponder(command, rest, registerOneShotModal, unregisterOneShotModal) {
     public val guildId: String? get() = command.guildId
     public val channelId: String? get() = command.channelId
     public val member: GuildMember? get() = command.member
@@ -315,8 +366,9 @@ public class MessageCommandContext(
 public class PrimaryEntryPointCommandContext(
     public val command: ApplicationCommand,
     rest: RestClient,
-    registerOneShotModal: suspend (String, suspend ModalSubmitContext.() -> Unit) -> Unit
-) : InteractionResponder(command, rest, registerOneShotModal) {
+    registerOneShotModal: suspend (String, String?, suspend ModalSubmitContext.() -> Unit) -> Unit,
+    unregisterOneShotModal: (suspend (String, String?) -> Unit)? = null
+) : InteractionResponder(command, rest, registerOneShotModal, unregisterOneShotModal) {
     public val guildId: String? get() = command.guildId
     public val channelId: String? get() = command.channelId
     public val member: GuildMember? get() = command.member
@@ -329,8 +381,9 @@ public class PrimaryEntryPointCommandContext(
 public class ComponentContext(
     public val component: MessageComponent,
     rest: RestClient,
-    registerOneShotModal: suspend (String, suspend ModalSubmitContext.() -> Unit) -> Unit
-) : InteractionResponder(component, rest, registerOneShotModal) {
+    registerOneShotModal: suspend (String, String?, suspend ModalSubmitContext.() -> Unit) -> Unit,
+    unregisterOneShotModal: (suspend (String, String?) -> Unit)? = null
+) : InteractionResponder(component, rest, registerOneShotModal, unregisterOneShotModal) {
     public val customId: String get() = component.data.customId
     public val componentType: Int get() = component.data.type
     public val selectedValues: List<String> get() = component.data.values
@@ -379,8 +432,9 @@ public class ComponentContext(
 public class ModalSubmitContext(
     public val modal: ModalSubmit,
     rest: RestClient,
-    registerOneShotModal: suspend (String, suspend ModalSubmitContext.() -> Unit) -> Unit
-) : InteractionResponder(modal, rest, registerOneShotModal) {
+    registerOneShotModal: suspend (String, String?, suspend ModalSubmitContext.() -> Unit) -> Unit,
+    unregisterOneShotModal: (suspend (String, String?) -> Unit)? = null
+) : InteractionResponder(modal, rest, registerOneShotModal, unregisterOneShotModal) {
     public val customId: String get() = modal.data.modalCustomId
     public val guildId: String? get() = modal.guildId
     public val channelId: String? get() = modal.channelId
