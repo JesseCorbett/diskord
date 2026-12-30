@@ -61,6 +61,14 @@ class ComponentsV2DslTest {
                 text("With premium button accessory")
                 premiumButton(skuId = "sku-123")
             }
+            section {
+                text("With overflow menu accessory")
+                overflowMenu {
+                    group("Section Actions") {
+                        action("sec:edit", "Edit")
+                    }
+                }
+            }
 
             mediaGallery {
                 item("https://example.com/1.png", description = "First")
@@ -116,20 +124,22 @@ class ComponentsV2DslTest {
         assertIs<Thumbnail>(thumbSection.accessory)
         val premiumSection = assertIs<Section>(comps[3])
         assertEquals(ButtonStyle.Premium, assertIs<Button>(premiumSection.accessory).style)
-        assertEquals(2, assertIs<MediaGallery>(comps[4]).items.size)
-        assertIs<FileComponent>(comps[5])
+        val overflowSection = assertIs<Section>(comps[4])
+        assertIs<OverflowMenu>(overflowSection.accessory)
+        assertEquals(2, assertIs<MediaGallery>(comps[5]).items.size)
+        assertIs<FileComponent>(comps[6])
 
-        val container = assertIs<Container>(comps[6])
+        val container = assertIs<Container>(comps[7])
         assertEquals(Colors.CORNFLOWERBLUE, container.accentColor)
         val row = assertIs<ActionRow>(container.components[1])
         assertIs<OverflowMenu>(row.components[3])
         assertIs<Collapsible>(container.components[2])
 
-        assertIs<TextSelectMenu>(assertIs<ActionRow>(comps[7]).components[0])
-        assertIs<UserSelectMenu>(assertIs<ActionRow>(comps[8]).components[0])
-        assertIs<RoleSelectMenu>(assertIs<ActionRow>(comps[9]).components[0])
-        assertIs<MentionableSelectMenu>(assertIs<ActionRow>(comps[10]).components[0])
-        assertIs<ChannelSelectMenu>(assertIs<ActionRow>(comps[11]).components[0])
+        assertIs<TextSelectMenu>(assertIs<ActionRow>(comps[8]).components[0])
+        assertIs<UserSelectMenu>(assertIs<ActionRow>(comps[9]).components[0])
+        assertIs<RoleSelectMenu>(assertIs<ActionRow>(comps[10]).components[0])
+        assertIs<MentionableSelectMenu>(assertIs<ActionRow>(comps[11]).components[0])
+        assertIs<ChannelSelectMenu>(assertIs<ActionRow>(comps[12]).components[0])
 
         // Verify all 5 output conversions carry IS_COMPONENTS_V2
         assertTrue(InteractionCommandCallbackDataFlag.IS_COMPONENTS_V2 in builder.toUpdateData().flags)

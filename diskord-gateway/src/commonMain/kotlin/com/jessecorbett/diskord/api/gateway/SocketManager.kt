@@ -138,8 +138,10 @@ internal class SocketManager(
 
                     logger.debug { "Starting incoming loop" }
 
+                    val sendRateLimiter = GatewaySendRateLimiter()
                     val senderJob = launch {
                         for (message in connectionOutgoing) {
+                            sendRateLimiter.acquire(message.opCode)
                             send(defaultJson.encodeToString(message))
                         }
                     }

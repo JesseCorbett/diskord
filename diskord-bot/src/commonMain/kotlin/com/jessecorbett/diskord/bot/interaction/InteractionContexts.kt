@@ -19,8 +19,10 @@ import com.jessecorbett.diskord.api.interaction.callback.ChannelMessageWithSourc
 import com.jessecorbett.diskord.api.interaction.callback.CreateModalResult
 import com.jessecorbett.diskord.api.interaction.callback.DeferredChannelMessageWithSource
 import com.jessecorbett.diskord.api.interaction.callback.DeferredUpdateMessage
+import com.jessecorbett.diskord.api.interaction.callback.InteractionCallbackResponse
 import com.jessecorbett.diskord.api.interaction.callback.InteractionCommandCallbackDataFlag
 import com.jessecorbett.diskord.api.interaction.callback.InteractionCommandCallbackDataFlags
+import com.jessecorbett.diskord.api.interaction.callback.LaunchActivity
 import com.jessecorbett.diskord.api.interaction.callback.UpdateMessage
 import com.jessecorbett.diskord.api.interaction.command.CommandOption
 import com.jessecorbett.diskord.bot.RestClients
@@ -82,6 +84,30 @@ public abstract class InteractionResponder(
         }
     }
 
+    public suspend fun respondWithResponse(content: String, ephemeral: Boolean = false): InteractionCallbackResponse =
+        respondWithResponse {
+            text(content)
+            if (ephemeral) ephemeral()
+        }
+
+    /**
+     * Sends the initial message response with `with_response=true` and returns Discord's [InteractionCallbackResponse].
+     */
+    public suspend fun respondWithResponse(block: MessageBuilder.() -> Unit): InteractionCallbackResponse {
+        check(!acknowledged) { "Interaction ${interaction.id} has already been acknowledged" }
+        val builder = MessageBuilder().apply(block)
+        val files = builder.attachments
+        acknowledged = true
+        val response = ChannelMessageWithSource(builder.toCallbackData())
+        return requireNotNull(
+            if (files.isEmpty()) {
+                interactionClient.createInteractionResponse(interaction.id, response, withResponse = true)
+            } else {
+                interactionClient.createInteractionResponse(interaction.id, response, files, withResponse = true)
+            }
+        ) { "Expected InteractionCallbackResponse when withResponse=true" }
+    }
+
     public suspend fun defer(ephemeral: Boolean = false) {
         check(!acknowledged) { "Interaction ${interaction.id} has already been acknowledged" }
         acknowledged = true
@@ -94,6 +120,47 @@ public abstract class InteractionResponder(
             interaction.id,
             DeferredChannelMessageWithSource(DeferredChannelMessageWithSource.Data(flags))
         )
+    }
+
+    /**
+     * Defers the initial response with `with_response=true` and returns Discord's [InteractionCallbackResponse].
+     */
+    public suspend fun deferWithResponse(ephemeral: Boolean = false): InteractionCallbackResponse {
+        check(!acknowledged) { "Interaction ${interaction.id} has already been acknowledged" }
+        acknowledged = true
+        val flags = if (ephemeral) {
+            InteractionCommandCallbackDataFlags.of(InteractionCommandCallbackDataFlag.EPHEMERAL)
+        } else {
+            InteractionCommandCallbackDataFlags.NONE
+        }
+        return requireNotNull(
+            interactionClient.createInteractionResponse(
+                interaction.id,
+                DeferredChannelMessageWithSource(DeferredChannelMessageWithSource.Data(flags)),
+                withResponse = true
+            )
+        ) { "Expected InteractionCallbackResponse when withResponse=true" }
+    }
+
+    /**
+     * Launches the application's associated Activity for the invoking user (`LAUNCH_ACTIVITY`, callback type 12).
+     */
+    public suspend fun launchActivity() {
+        check(!acknowledged) { "Interaction ${interaction.id} has already been acknowledged" }
+        acknowledged = true
+        interactionClient.createInteractionResponse(interaction.id, LaunchActivity)
+    }
+
+    /**
+     * Launches the application's associated Activity with `with_response=true` and returns Discord's
+     * [InteractionCallbackResponse] (including the launched activity instance metadata).
+     */
+    public suspend fun launchActivityWithResponse(): InteractionCallbackResponse {
+        check(!acknowledged) { "Interaction ${interaction.id} has already been acknowledged" }
+        acknowledged = true
+        return requireNotNull(
+            interactionClient.createInteractionResponse(interaction.id, LaunchActivity, withResponse = true)
+        ) { "Expected InteractionCallbackResponse when withResponse=true" }
     }
 
     public suspend fun editOriginal(content: String): Message = editOriginal {
@@ -166,10 +233,33 @@ public abstract class InteractionResponder(
         }
     }
 
+    protected suspend fun sendUpdateMessageWithResponse(block: MessageBuilder.() -> Unit): InteractionCallbackResponse {
+        check(!acknowledged) { "Interaction ${interaction.id} has already been acknowledged" }
+        val builder = MessageBuilder().apply(block)
+        val files = builder.attachments
+        acknowledged = true
+        val update = UpdateMessage(builder.toUpdateData())
+        return requireNotNull(
+            if (files.isEmpty()) {
+                interactionClient.createInteractionResponse(interaction.id, update, withResponse = true)
+            } else {
+                interactionClient.createInteractionResponse(interaction.id, update, files, withResponse = true)
+            }
+        ) { "Expected InteractionCallbackResponse when withResponse=true" }
+    }
+
     protected suspend fun sendDeferUpdate() {
         check(!acknowledged) { "Interaction ${interaction.id} has already been acknowledged" }
         acknowledged = true
         interactionClient.createInteractionResponse(interaction.id, DeferredUpdateMessage)
+    }
+
+    protected suspend fun sendDeferUpdateWithResponse(): InteractionCallbackResponse {
+        check(!acknowledged) { "Interaction ${interaction.id} has already been acknowledged" }
+        acknowledged = true
+        return requireNotNull(
+            interactionClient.createInteractionResponse(interaction.id, DeferredUpdateMessage, withResponse = true)
+        ) { "Expected InteractionCallbackResponse when withResponse=true" }
     }
 }
 
@@ -220,6 +310,20 @@ public class MessageCommandContext(
 }
 
 /**
+ * Context passed to Primary Entry Point command handlers (used by Discord Activities).
+ */
+public class PrimaryEntryPointCommandContext(
+    public val command: ApplicationCommand,
+    rest: RestClient,
+    registerOneShotModal: suspend (String, suspend ModalSubmitContext.() -> Unit) -> Unit
+) : InteractionResponder(command, rest, registerOneShotModal) {
+    public val guildId: String? get() = command.guildId
+    public val channelId: String? get() = command.channelId
+    public val member: GuildMember? get() = command.member
+    public val user: User? get() = command.user ?: command.member?.user
+}
+
+/**
  * Context passed to button and select-menu interaction handlers.
  */
 public class ComponentContext(
@@ -255,9 +359,18 @@ public class ComponentContext(
         sendUpdateMessage(block)
     }
 
+    public suspend fun updateMessageWithResponse(content: String): InteractionCallbackResponse =
+        updateMessageWithResponse { text(content) }
+
+    public suspend fun updateMessageWithResponse(block: MessageBuilder.() -> Unit): InteractionCallbackResponse =
+        sendUpdateMessageWithResponse(block)
+
     public suspend fun deferUpdate() {
         sendDeferUpdate()
     }
+
+    public suspend fun deferUpdateWithResponse(): InteractionCallbackResponse =
+        sendDeferUpdateWithResponse()
 }
 
 /**
@@ -351,9 +464,18 @@ public class ModalSubmitContext(
         sendUpdateMessage(block)
     }
 
+    public suspend fun updateMessageWithResponse(content: String): InteractionCallbackResponse =
+        updateMessageWithResponse { text(content) }
+
+    public suspend fun updateMessageWithResponse(block: MessageBuilder.() -> Unit): InteractionCallbackResponse =
+        sendUpdateMessageWithResponse(block)
+
     public suspend fun deferUpdate() {
         sendDeferUpdate()
     }
+
+    public suspend fun deferUpdateWithResponse(): InteractionCallbackResponse =
+        sendDeferUpdateWithResponse()
 }
 
 /**

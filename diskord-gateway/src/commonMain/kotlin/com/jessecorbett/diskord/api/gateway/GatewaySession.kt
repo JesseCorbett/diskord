@@ -170,6 +170,26 @@ public class GatewaySession internal constructor(
         send(GatewayMessage(OpCode.REQUEST_CHANNEL_INFO, defaultJson.encodeToJsonElement(request)))
     }
 
+    /**
+     * Sends an Update Voice State (Opcode 4) command over the gateway to join, move, mute/deafen,
+     * or disconnect (when [UpdateVoiceState.channelId] is `null`) from a voice channel.
+     */
+    public suspend fun updateVoiceState(request: UpdateVoiceState) {
+        send(GatewayMessage(OpCode.VOICE_STATE_UPDATE, defaultJson.encodeToJsonElement(request)))
+    }
+
+    /**
+     * Convenience overload to send an Update Voice State (Opcode 4) command over the gateway.
+     */
+    public suspend fun updateVoiceState(
+        guildId: String,
+        channelId: String?,
+        selfMute: Boolean = false,
+        selfDeaf: Boolean = false
+    ) {
+        updateVoiceState(UpdateVoiceState(guildId, channelId, selfMute, selfDeaf))
+    }
+
     private suspend fun handleDisconnect(closeCode: WebSocketCloseCode?, rawCloseCode: Short?, failure: Throwable?) {
         heartbeatJob?.cancel()
         heartbeatJob = null

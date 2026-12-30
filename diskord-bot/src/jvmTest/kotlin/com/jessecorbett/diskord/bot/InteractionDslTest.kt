@@ -8,6 +8,8 @@ import com.jessecorbett.diskord.api.gateway.GatewayDispatchEvent
 import com.jessecorbett.diskord.api.gateway.events.DiscordEvent
 import com.jessecorbett.diskord.api.interaction.CommandIntegrationType
 import com.jessecorbett.diskord.api.interaction.InteractionContextType
+import com.jessecorbett.diskord.api.interaction.command.CommandType
+import com.jessecorbett.diskord.api.interaction.command.EntryPointCommandHandlerType
 import com.jessecorbett.diskord.bot.interaction.ResolvedMentionable
 import com.jessecorbett.diskord.bot.message.ModalBooleanKey
 import com.jessecorbett.diskord.bot.message.ModalColorKey
@@ -933,6 +935,87 @@ class InteractionDslTest {
             assertEquals(true, withTimeout(5.seconds) { isMultipartChannel.receive() })
         } finally {
             bot.events.stop()
+        }
+    }
+
+    @Test
+    fun testPrimaryEntryPointLaunchActivityAndWithResponse(): Unit = runBlocking {
+        val rootEvents = MutableSharedFlow<GatewayDispatchEvent>(extraBufferCapacity = 16)
+        val recorded = Channel<RecordedRequest>(Channel.UNLIMITED)
+        val entryHandled = CompletableDeferred<String>()
+        val responseId = CompletableDeferred<String>()
+
+        val engine = MockEngine { request ->
+            val bodyText = (request.body as? TextContent)?.text ?: ""
+            val pathAndQuery = request.url.encodedPathAndQuery
+            recorded.trySend(RecordedRequest(request.method, pathAndQuery, bodyText))
+            if (pathAndQuery.contains("with_response=true")) {
+                respond(
+                    content = """{"interaction":{"id":"i-with","type":2,"response_message_id":"msg-99"},"resource":{"type":4,"activity_instance":{"id":"act-42"}}}""",
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json")
+                )
+            } else {
+                respond("", HttpStatusCode.NoContent)
+            }
+        }
+        val rest = DefaultRestClient(DiscordUserType.BOT, "test-token", engine = engine)
+
+        val bot = buildBot("token") {
+            dispatcher = Dispatchers.Default
+            eventSource = rootEvents
+            restClient = rest
+
+            interactions {
+                autoSync = false
+                primaryEntryPointCommand("launch", "Launch the activity") {
+                    handlerType = EntryPointCommandHandlerType.APP_HANDLER
+                    handle {
+                        val cb = launchActivityWithResponse()
+                        entryHandled.complete(cb.resource?.activityInstance?.id ?: "none")
+                    }
+                }
+                slashCommand("echo-resp", "Respond with callback response") {
+                    handle {
+                        val cb = respondWithResponse("Hello!", ephemeral = true)
+                        responseId.complete(cb.interaction.responseMessageId ?: "none")
+                    }
+                }
+            }
+        }
+
+        val entryDecl = bot.interactions.declaration.globalCommands.first { it.name == "launch" }
+        assertEquals(CommandType.PrimaryEntryPoint, entryDecl.type)
+        assertEquals(EntryPointCommandHandlerType.APP_HANDLER, entryDecl.handler)
+
+        bot.start()
+        try {
+            rootEvents.emit(
+                GatewayDispatchEvent(
+                    DiscordEvent.INTERACTION_CREATE,
+                    defaultJson.parseToJsonElement(
+                        """{"id":"i-entry","application_id":"app-1","type":2,"token":"t-entry","version":1,"data":{"id":"c-entry","name":"launch","type":4}}"""
+                    )
+                )
+            )
+            assertEquals("act-42", withTimeout(5.seconds) { entryHandled.await() })
+            val launchReq = withTimeout(5.seconds) { recorded.receive() }
+            assertTrue(launchReq.path.contains("with_response=true"))
+            assertEquals(12, defaultJson.parseToJsonElement(launchReq.body).jsonObject["type"]!!.jsonPrimitive.content.toInt())
+
+            rootEvents.emit(
+                GatewayDispatchEvent(
+                    DiscordEvent.INTERACTION_CREATE,
+                    defaultJson.parseToJsonElement(
+                        """{"id":"i-with","application_id":"app-1","type":2,"token":"t-with","version":1,"data":{"id":"c-echo","name":"echo-resp","type":1}}"""
+                    )
+                )
+            )
+            assertEquals("msg-99", withTimeout(5.seconds) { responseId.await() })
+            val respReq = withTimeout(5.seconds) { recorded.receive() }
+            assertTrue(respReq.path.contains("with_response=true"))
+        } finally {
+            bot.stop()
         }
     }
 }

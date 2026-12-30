@@ -285,8 +285,12 @@ public class SectionBuilder(public var id: Int? = null) {
         )
     }
 
+    public fun overflowMenu(id: Int? = null, block: OverflowMenuBuilder.() -> Unit) {
+        accessory = OverflowMenuBuilder(id).apply(block).build()
+    }
+
     public fun build(): Section {
-        val acc = requireNotNull(accessory) { "Section requires an accessory (button, linkButton, premiumButton, or thumbnail)" }
+        val acc = requireNotNull(accessory) { "Section requires an accessory (button, linkButton, premiumButton, thumbnail, or overflowMenu)" }
         return Section(components = textItems.toList(), accessory = acc, id = id)
     }
 }

@@ -22,6 +22,7 @@ import com.jessecorbett.diskord.api.interaction.SubCommandResponse
 import com.jessecorbett.diskord.api.interaction.callback.PingResponse
 import com.jessecorbett.diskord.api.interaction.command.CommandOption
 import com.jessecorbett.diskord.api.interaction.command.CommandType
+import com.jessecorbett.diskord.api.interaction.command.EntryPointCommandHandlerType
 import com.jessecorbett.diskord.bot.events.BotEvents
 import com.jessecorbett.diskord.internal.client.RestClient
 import com.jessecorbett.diskord.util.interaction.InteractionDeclaration
@@ -59,6 +60,7 @@ internal sealed class RegisteredCommandHandler {
 
     data class UserMenu(val handler: suspend UserCommandContext.() -> Unit) : RegisteredCommandHandler()
     data class MessageMenu(val handler: suspend MessageCommandContext.() -> Unit) : RegisteredCommandHandler()
+    data class PrimaryEntryPoint(val handler: suspend PrimaryEntryPointCommandContext.() -> Unit) : RegisteredCommandHandler()
 }
 
 @DiskordDsl
@@ -220,6 +222,39 @@ public class MessageCommandBuilder(public val name: String) {
     )
 }
 
+@DiskordDsl
+public class PrimaryEntryPointCommandBuilder(
+    public val name: String,
+    public val description: String
+) {
+    public var handlerType: EntryPointCommandHandlerType = EntryPointCommandHandlerType.APP_HANDLER
+    public var defaultMemberPermissions: Permissions? = null
+    public var contexts: Set<InteractionContextType>? = null
+    public var integrationTypes: Set<CommandIntegrationType>? = null
+    public var localizedNames: Map<String, String>? = null
+    public var localizedDescriptions: Map<String, String>? = null
+    public var nsfw: Boolean = false
+
+    internal var handler: (suspend PrimaryEntryPointCommandContext.() -> Unit)? = null
+
+    public fun handle(block: suspend PrimaryEntryPointCommandContext.() -> Unit) {
+        handler = block
+    }
+
+    internal fun buildCommand(): CreateCommand = CreateCommand(
+        name = name,
+        localizedNames = localizedNames,
+        description = description,
+        localizedDescriptions = localizedDescriptions,
+        defaultPermission = defaultMemberPermissions,
+        nsfw = nsfw,
+        type = CommandType.PrimaryEntryPoint,
+        integrationTypes = integrationTypes,
+        contexts = contexts,
+        handler = handlerType
+    )
+}
+
 /**
  * Scope for declaring application commands (either globally or for a specific guild).
  */
@@ -277,6 +312,26 @@ public open class CommandScopeBuilder internal constructor(
         addCommand(builder.buildCommand())
         addRoute(CommandRouteKey(CommandType.Message, name), RegisteredCommandHandler.MessageMenu(handler))
     }
+
+    public fun primaryEntryPointCommand(
+        name: String,
+        description: String,
+        block: PrimaryEntryPointCommandBuilder.() -> Unit
+    ) {
+        val builder = PrimaryEntryPointCommandBuilder(name, description).apply(block)
+        if (builder.handlerType == EntryPointCommandHandlerType.APP_HANDLER) {
+            requireNotNull(builder.handler) {
+                "Primary entry point command '$name' with APP_HANDLER must define a handle { } block"
+            }
+        }
+        addCommand(builder.buildCommand())
+        builder.handler?.let { handler ->
+            addRoute(
+                CommandRouteKey(CommandType.PrimaryEntryPoint, name),
+                RegisteredCommandHandler.PrimaryEntryPoint(handler)
+            )
+        }
+    }
 }
 
 /**
@@ -316,6 +371,14 @@ public class InteractionsBuilder {
 
     public fun messageCommand(name: String, block: MessageCommandBuilder.() -> Unit) {
         globalScope.messageCommand(name, block)
+    }
+
+    public fun primaryEntryPointCommand(
+        name: String,
+        description: String,
+        block: PrimaryEntryPointCommandBuilder.() -> Unit
+    ) {
+        globalScope.primaryEntryPointCommand(name, description, block)
     }
 
     public fun guild(guildId: String, block: CommandScopeBuilder.() -> Unit) {
@@ -503,7 +566,13 @@ public class InteractionRouter internal constructor(
                 registered.handler.invoke(ctx)
             }
             is ApplicationCommand.PrimaryEntryPointData -> {
-                logger.debug { "Ignoring unhandled PrimaryEntryPoint command: ${data.commandName}" }
+                val key = CommandRouteKey(CommandType.PrimaryEntryPoint, data.commandName)
+                val registered = resolveCommandRoute(key, interaction.guildId) as? RegisteredCommandHandler.PrimaryEntryPoint ?: run {
+                    logger.debug { "No PrimaryEntryPoint command handler registered for $key" }
+                    return
+                }
+                val ctx = PrimaryEntryPointCommandContext(interaction, rest, ::registerOneShotModal)
+                registered.handler.invoke(ctx)
             }
         }
     }
