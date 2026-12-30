@@ -7,7 +7,8 @@ This is a major architectural release with new modular artifacts, a rewritten `d
 
 ### Added
 - Split library into focused multiplatform artifacts: `diskord-models`, `diskord-rest`, `diskord-gateway`, `diskord-util`, and `diskord-bot`
-- Native multiplatform targets for macOS (`macosArm64`) and Windows (`mingwX64`) alongside JVM and JS (Node.js)
+- Expanded multiplatform targets: JVM, JS (Node.js & Browser), WasmJS (Node.js & Browser), macOS (`macosArm64`), Linux (`linuxX64` & `linuxArm64`), and Windows (`mingwX64`) across all modules, plus WasmWasi (`wasmWasi`) on `diskord-models`
+- Unified filesystem helpers (`Path.toFileData`, `Path.toByteArray`, `Path.toBase64`, `ChannelClient.sendFile`) in `diskord-util` `commonMain` using `kotlinx-io`
 - Rewritten `diskord-bot` DSL with `bot()` / `buildBot()`, lazily-deserialized `SharedFlow` event streams (`BotEvents`) with automatic `GatewayIntent` inference, and typed interactions/options/autocomplete/components/modals DSL (`InteractionRouter`)
 - `InteractionRegistrar` and multi-scope command synchronization DSL in `diskord-util`
 - Expanded Discord API v10 coverage across models, REST clients, and gateway events (Components V2, soundboard, lobbies, subscriptions & entitlements, polls, auto-moderation, application emojis & identities, voice channel status & effects, and more)

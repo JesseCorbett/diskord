@@ -2,7 +2,7 @@
 [![Maven Central](https://img.shields.io/maven-central/v/com.jessecorbett/diskord-bot.svg?label=Maven%20Central)](https://search.maven.org/search?q=g:%22com.jessecorbett%22%20AND%20a:%22diskord-bot%22)
 [![Discord](https://img.shields.io/discord/424046347428167688.svg?style=flat-square)](https://discord.gg/UPTWsZ5)
 
-A multiplatform Kotlin client for Discord bots with a simple and concise DSL supporting JVM, Node.js, macOS (Apple Silicon), and Windows (x64)
+A multiplatform Kotlin client for Discord bots with a simple and concise DSL supporting JVM, JS (Node.js & Browser), WasmJS (Node.js & Browser), macOS (Apple Silicon), Linux (x64 & Arm64), and Windows (x64) (plus WasmWasi for `diskord-models`)
 
 Built as a lean client using coroutines that gets the intricacies of rate limits, async, and data models out of your way in a clean and easy to use SDK
 
@@ -25,7 +25,7 @@ dependencies {
 }
 ```
 
-Note: Only the `diskord-bot` artifact bundles `org.slf4j:slf4j-simple` to provide basic logging to STDOUT with no
+Note: The `diskord-bot` artifact bundles `slf4j-simple` to provide basic logging to STDOUT with no
 configuration (the lower-level `diskord-rest`, `diskord-gateway`, and `diskord-util` artifacts only depend on `slf4j-api`).
 This can be excluded in favor of your own slf4j logger using gradle exclusion:
 
@@ -44,15 +44,15 @@ The library is split into modular multiplatform artifacts:
 - `diskord-rest` — Typed Ktor REST clients for the Discord HTTP API.
 - `diskord-gateway` — WebSocket gateway client emitting a single root `SharedFlow<GatewayDispatchEvent>`.
 - `diskord-util` — `AutoGateway`, `InteractionRegistrar`, and model/permission/CDN utilities.
-- `diskord-bot` — High-level `SharedFlow` event streams, typed interaction/autocomplete/component/modal DSL, and bot lifecycle. [Read more](https://github.com/JesseCorbett/diskord/blob/master/diskord-bot/README.md)
+- `diskord-bot` — High-level `SharedFlow` event streams, typed interaction/autocomplete/component/modal DSL, and bot lifecycle. [Read more](https://github.com/JesseCorbett/diskord/blob/main/diskord-bot/README.md)
 
 ## How do I use this?
 
 [Dokka documentation](https://diskord.gitlab.io/diskord/)
 
-For an example project you can easily clone to get started, look at the [diskord-starter repo.](https://github.com/JesseCorbett/diskord-starter)
+For an example project you can easily clone to get started, look at the [diskord-starter repo.](https://gitlab.com/diskord/diskord-starter)
 
-There are also a collection of examples in the [diskord-examples repo.](https://github.com/JesseCorbett/diskord-examples)
+There are also a collection of examples in the [diskord-examples repo.](https://gitlab.com/diskord/diskord-examples)
 
 ### Simple Example
 

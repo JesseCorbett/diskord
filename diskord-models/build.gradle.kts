@@ -1,29 +1,26 @@
+import com.vanniktech.maven.publish.JavadocJar
+import com.vanniktech.maven.publish.KotlinMultiplatform
+import com.vanniktech.maven.publish.SourcesJar
+import org.jetbrains.kotlin.gradle.ExperimentalWasmDsl
 import java.net.URI
 
 plugins {
-    `maven-publish`
-
     alias(libs.plugins.kotlin.multiplatform)
     alias(libs.plugins.kotlin.plugin.serialization)
     alias(libs.plugins.dokka)
     alias(libs.plugins.versions)
+    alias(libs.plugins.vanniktech.maven.publish)
 }
 
 group = rootProject.group
 version = rootProject.version
 
-val javadocJar = tasks.register<Jar>("javadocJar") {
-    group = "build"
-    dependsOn(tasks.named("dokkaGeneratePublicationHtml"))
-    archiveClassifier.set("javadoc")
-    from(dokka.dokkaPublications.html.map { it.outputDirectory })
-}
-
 dokka {
     dokkaSourceSets.configureEach {
+        includes.from("Module.md")
         sourceLink {
             localDirectory.set(file("src/commonMain/kotlin"))
-            remoteUrl.set(URI("https://github.com/JesseCorbett/diskord/blob/master/diskord-models/src/commonMain/kotlin/"))
+            remoteUrl.set(URI("https://github.com/JesseCorbett/diskord/blob/main/diskord-models/src/commonMain/kotlin/"))
             remoteLineSuffix.set("#L")
         }
     }
@@ -32,37 +29,36 @@ dokka {
 kotlin {
     explicitApiWarning()
 
-    jvm {
-        mavenPublication {
-            artifact(javadocJar)
-        }
-    }
+    jvm()
 
     js {
         nodejs()
-
-        mavenPublication {
-            artifact(javadocJar)
+        browser {
+            testTask {
+                enabled = false
+            }
         }
     }
 
-    macosArm64("mac") {
-        mavenPublication {
-            artifact(javadocJar)
+    @OptIn(ExperimentalWasmDsl::class)
+    wasmJs {
+        nodejs()
+        browser {
+            testTask {
+                enabled = false
+            }
         }
     }
 
-    mingwX64("win") {
-        mavenPublication {
-            artifact(javadocJar)
-        }
+    @OptIn(ExperimentalWasmDsl::class)
+    wasmWasi {
+        wasmtime()
     }
 
-    metadata {
-        mavenPublication {
-            artifact(javadocJar)
-        }
-    }
+    macosArm64("mac")
+    mingwX64("win")
+    linuxX64()
+    linuxArm64()
 
     sourceSets {
         all {
@@ -73,8 +69,6 @@ kotlin {
 
         commonMain {
             dependencies {
-                implementation(libs.kotlin.reflect)
-
                 api(libs.kotlinx.coroutines.core)
                 api(libs.kotlinx.serialization.json)
                 api(libs.kotlinx.datetime)
@@ -103,50 +97,46 @@ kotlin {
     }
 }
 
-publishing {
-    publications.withType<MavenPublication> {
-        pom {
-            name.set("diskord-models")
-            description.set("Data models and serialization for the Diskord Discord API wrapper")
-            url.set("https://github.com/JesseCorbett/diskord")
+mavenPublishing {
+    publishToMavenCentral(automaticRelease = true)
+    signAllPublications()
 
-            licenses {
-                license {
-                    name.set("The Apache Software License, Version 2.0")
-                    url.set("https://www.apache.org/licenses/LICENSE-2.0.txt")
-                    distribution.set("repo")
-                }
-            }
+    coordinates(group.toString(), project.name, version.toString())
 
-            developers {
-                developer {
-                    id.set("jesse corbett")
-                    name.set("Jesse Corbett")
-                    email.set("jesselcorbett@gmail.com")
-                }
-            }
+    configure(
+        KotlinMultiplatform(
+            javadocJar = JavadocJar.Dokka("dokkaGeneratePublicationHtml"),
+            sourcesJar = SourcesJar.Sources()
+        )
+    )
 
-            scm {
-                url.set("https://github.com/JesseCorbett/diskord")
-                connection.set("scm:git:https://github.com/JesseCorbett/diskord.git")
-                developerConnection.set("scm:git:https://github.com/JesseCorbett/diskord.git")
+    pom {
+        name.set("diskord-models")
+        description.set("Data models and serialization for the Diskord Discord API wrapper")
+        inceptionYear.set("2018")
+        url.set("https://github.com/JesseCorbett/diskord")
+
+        licenses {
+            license {
+                name.set("The Apache Software License, Version 2.0")
+                url.set("https://www.apache.org/licenses/LICENSE-2.0.txt")
+                distribution.set("repo")
             }
         }
-    }
 
-    repositories {
-        maven {
-            name = "gitlab"
-            url = uri("https://gitlab.com/api/v4/projects/${System.getenv("CI_PROJECT_ID")}/packages/maven")
-
-            credentials(HttpHeaderCredentials::class) {
-                name = "Job-Token"
-                value = System.getenv("CI_JOB_TOKEN")
+        developers {
+            developer {
+                id.set("jessecorbett")
+                name.set("Jesse Corbett")
+                email.set("jesselcorbett@gmail.com")
+                url.set("https://github.com/JesseCorbett")
             }
+        }
 
-            authentication {
-                create<HttpHeaderAuthentication>("header")
-            }
+        scm {
+            url.set("https://github.com/JesseCorbett/diskord")
+            connection.set("scm:git:https://github.com/JesseCorbett/diskord.git")
+            developerConnection.set("scm:git:https://github.com/JesseCorbett/diskord.git")
         }
     }
 }

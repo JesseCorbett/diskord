@@ -9,6 +9,7 @@ ktor = "3.6.3"
 kotlinLogging = "8.0.7"
 slf4j = "2.0.20"
 gradle-plugin-versions = "0.67.0"
+vanniktech-maven-publish = "0.37.0"
 
 [libraries]
 # Note: Versions for kotlin-* dependencies are provided by the Kotlin Gradle plugin.
@@ -44,3 +45,4 @@ kotlin-multiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref 
 kotlin-plugin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
 dokka = { id = "org.jetbrains.dokka", version.ref = "dokka" }
 versions = { id = "io.github.ben-manes.versions", version.ref = "gradle-plugin-versions" }
+vanniktech-maven-publish = { id = "com.vanniktech.maven.publish", version.ref = "vanniktech-maven-publish" }

@@ -1,24 +1,88 @@
-image: gradle:9.9.4-jdk25
+image: eclipse-temurin:25-jdk
 
 variables:
-  GRADLE_OPTS: -Dorg.gradle.internal.launcher.welcomeMessageEnabled=false
+  GRADLE_OPTS: "-Dorg.gradle.internal.launcher.welcomeMessageEnabled=false"
+  GRADLE_USER_HOME: "$CI_PROJECT_DIR/.gradle"
+
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_COMMIT_TAG =~ /^v?\d+\.\d+\.\d+/'
+
+cache:
+  key:
+    files:
+      - gradle/libs.versions.toml
+      - gradle/wrapper/gradle-wrapper.properties
+  paths:
+    - .gradle/caches
+    - .gradle/wrapper
 
 stages:
-  - build
+  - verify
+  - release
 
-test:
-  stage: build
+check:
+  stage: verify
   script:
-    - gradle build check
-  only:
-    - master
+    - ./gradlew check --stacktrace
+  artifacts:
+    when: always
+    reports:
+      junit:
+        - "**/build/test-results/**/TEST-*.xml"
+
+integration-test:
+  stage: verify
+  when: manual
+  allow_failure: true
+  script:
+    - ./gradlew :diskord-integration-tests:check --stacktrace
+  artifacts:
+    when: always
+    reports:
+      junit:
+        - "diskord-integration-tests/build/test-results/**/TEST-*.xml"
+
+publish-snapshot:
+  stage: release
+  needs: [check]
+  script:
+    - 'if [ -n "$GPG_SIGNING_KEY_BASE64" ]; then export ORG_GRADLE_PROJECT_signingInMemoryKey="$(printf "%s" "$GPG_SIGNING_KEY_BASE64" | base64 -d)"; fi'
+    - ./gradlew publishToMavenCentral --no-configuration-cache --stacktrace
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+
+publish-release:
+  stage: release
+  needs: [check]
+  script:
+    - 'if [ -n "$GPG_SIGNING_KEY_BASE64" ]; then export ORG_GRADLE_PROJECT_signingInMemoryKey="$(printf "%s" "$GPG_SIGNING_KEY_BASE64" | base64 -d)"; fi'
+    - ./gradlew publishAndReleaseToMavenCentral --no-configuration-cache --stacktrace
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^v?\d+\.\d+\.\d+/'
+
+gitlab-release:
+  stage: release
+  image: registry.gitlab.com/gitlab-org/release-cli:latest
+  needs: [publish-release]
+  script:
+    - echo "Creating GitLab release for $CI_COMMIT_TAG"
+  release:
+    tag_name: '$CI_COMMIT_TAG'
+    name: 'Diskord $CI_COMMIT_TAG'
+    description: 'Release $CI_COMMIT_TAG. See CHANGELOG.md for details.'
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^v?\d+\.\d+\.\d+/'
 
 pages:
-  stage: build
+  stage: release
+  needs: [check]
   script:
-    - gradle dokkaGeneratePublicationHtml
+    - ./gradlew dokkaGeneratePublicationHtml --stacktrace
   artifacts:
     paths:
       - public/
-  only:
-    - master
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^v?\d+\.\d+\.\d+/'
